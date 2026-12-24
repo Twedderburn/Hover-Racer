@@ -1,0 +1,29 @@
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+*.csproj
+*.sln
+*.slnx
+.vs/
+
+# Crash recovery copies and the materials that the demo build writes
+Assets/_Recovery/
+Assets/_Recovery.meta
+Assets/Resources/BuildMaterials/
+Assets/Resources/BuildMaterials.meta
+*.blend1
+*.pyc
+__pycache__/
+
+# Audio made with ElevenLabs: it ships inside the game download, not as loose files
+Assets/Resources/Music/*
+Assets/Resources/Sfx/*
+!Assets/Resources/Music/README.txt
+!Assets/Resources/Sfx/README.txt
+
+# Approval pictures
+Art/Approval/
