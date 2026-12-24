@@ -66,6 +66,74 @@ namespace HoverRacer
             Write("keys: reset gives W back " + (Keymap.Get(Act.Thrust, 0) == (int)Key.W));
         }
 
+        /// The first launch, with real key presses from the welcome screen to the end of the lesson.
+        IEnumerator First()
+        {
+            Keyboard k = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            Lesson.Taught = false;
+            game.CheckFirst();
+            Write("first launch opens " + game.CheckMode);
+            yield return Shot("0-welcome", 2f);
+            yield return Press(k, Key.Enter); // Learn to drive
+            yield return new WaitForSecondsRealtime(1f);
+            Write("lesson started " + (game.CheckLesson != null) + " in " + game.CheckMode);
+            yield return Shot("0-lesson-Thrust", 1f);
+            Write("waits for the player: " + (game.CheckLesson.Now == Lesson.Part.Thrust && game.CheckLesson.Done < 0.1f));
+
+            Lesson.Part seen = Lesson.Part.Thrust;
+            float start = Time.realtimeSinceStartup, part = start;
+            bool shot = true;
+            while (game.CheckLesson != null && Time.realtimeSinceStartup < start + 110f)
+            {
+                Lesson l = game.CheckLesson;
+                if (l.Now != seen) { Write("  " + seen + " done after " + (Time.realtimeSinceStartup - part).ToString("0.0") + " s"); seen = l.Now; part = Time.realtimeSinceStartup; shot = false; }
+                float t = Time.realtimeSinceStartup - part;
+                bool second = l.Done >= 0.5f;
+                Key[] down = { };
+                switch (l.Now)
+                {
+                    case Lesson.Part.Thrust: down = new[] { Key.W }; break;
+                    case Lesson.Part.Steer: down = new[] { Key.W, second ? Key.D : Key.A }; break;
+                    case Lesson.Part.Airbrakes: down = new[] { Key.W, second ? Key.RightArrow : Key.LeftArrow }; break;
+                    case Lesson.Part.Brake: down = new[] { Key.S }; break;
+                    case Lesson.Part.Pad: down = new[] { Key.W, game.CheckPadSide < 0f ? Key.A : Key.D }; if (Mathf.Abs(game.CheckPadSide) < 2f) down = new[] { Key.W }; break;
+                    case Lesson.Part.Nitro: down = new[] { Key.W, Key.LeftShift }; break;
+                }
+                if (t < 0.6f && l.Now != Lesson.Part.Thrust) down = new[] { Key.W }; // reading the words
+                InputSystem.QueueStateEvent(k, new KeyboardState(down));
+                if (!shot && t > 0.45f) { shot = true; yield return Shot("0-lesson-" + l.Now, 0f); }
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(k, new KeyboardState());
+            yield return null;
+            Write("lesson finished " + (game.CheckLesson == null) + " after " + (Time.realtimeSinceStartup - start).ToString("0") + " s, now in " + game.CheckMode + ", remembered " + Lesson.Taught);
+            yield return Shot("0-ready", 1.5f);
+            yield return Press(k, Key.Enter); // First race
+            yield return Shot("0-first-race", 0.6f);
+            Write("first race opens " + game.CheckMode + ": " + game.CheckChoice);
+            game.CheckFirst();
+            Write("second launch opens " + game.CheckMode);
+            yield return Shot("0-main", 1.5f);
+
+            Lesson.Taught = false; // the other way out: skip
+            game.CheckFirst();
+            yield return null;
+            yield return Press(k, Key.DownArrow);
+            yield return Press(k, Key.Enter);
+            Write("skip opens " + game.CheckMode + ", remembered " + Lesson.Taught);
+            game.CheckScreen("Main");
+            yield return Press(k, Key.DownArrow); yield return Press(k, Key.DownArrow); yield return Press(k, Key.Enter);
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Press(k, Key.Escape);
+            yield return Shot("0-lesson-paused", 0.5f);
+            yield return Press(k, Key.DownArrow); yield return Press(k, Key.Enter);
+            Write("replay from the menu, start again: " + game.CheckMode + ", step " + (game.CheckLesson != null ? game.CheckLesson.Now.ToString() : "none"));
+            yield return Press(k, Key.Escape);
+            yield return Press(k, Key.UpArrow); yield return Press(k, Key.Enter);
+            Write("skip the lesson from pause opens " + game.CheckMode + ", lesson gone " + (game.CheckLesson == null));
+            PlayerPrefs.DeleteKey("HoverRacer.Taught.Check");
+        }
+
         /// Do the choices come back after a restart, and does the window change?
         IEnumerator Saving()
         {
@@ -147,6 +215,7 @@ namespace HoverRacer
                         yield return Shot("4-car-" + body + "-" + colour, 1f);
                     }
             }
+            if (Part("first")) yield return First();
             if (Part("race"))
             {
                 game.CheckCar(1, 0);

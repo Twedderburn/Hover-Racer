@@ -164,6 +164,17 @@ namespace HoverRacer
             GUI.matrix = screen;
         }
 
+        /// One key cap. x is its left edge.
+        public static void Cap(string s, float x, float y, float size)
+        {
+            float w = CapWidth(s, size), h = size * 1.6f;
+            Box(x, y - h * 0.5f, w, h, new Color(1f, 1f, 1f, 0.8f));
+            Box(x + 2f, y - h * 0.5f + 2f, w - 4f, h - 4f, new Color(0.03f, 0.04f, 0.06f, 0.96f));
+            Text(s, x + w * 0.5f, y, size, White, 1);
+        }
+
+        public static float CapWidth(string s, float size) { return Mathf.Max(size * 1.6f, WidthOf(s, size) + size); }
+
         /// The row of key hints at the bottom of every menu: key, meaning, key, meaning ...
         public static void Keys(params string[] p)
         {
@@ -297,7 +308,7 @@ namespace HoverRacer
             Display.Ring(cx, cy, 80f, 9f, -120f, end, fuel);
             Display.Turned(tank, cx, cy, 40f, 188f, end, Color.white);
 
-            TopBar(c, laps, map, trackLength, field);
+            if (laps != null) TopBar(c, laps, map, trackLength, field);
 
             map.Draw(52f, Display.Height - 298f, 250f, 0.9f, c.s, field);
             if (field == null) return;

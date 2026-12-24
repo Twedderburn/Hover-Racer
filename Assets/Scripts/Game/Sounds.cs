@@ -6,7 +6,7 @@ namespace HoverRacer
     public class Sounds : MonoBehaviour
     {
         const string VolumeKey = "HoverRacer.Effects";
-        AudioSource once, burn;
+        AudioSource once, burn, voice;
         AudioClip move, accept, start, go, best;
         bool burning;
         float level;
@@ -23,6 +23,8 @@ namespace HoverRacer
             level = PlayerPrefs.GetFloat(VolumeKey, 0.8f);
             once = gameObject.AddComponent<AudioSource>();
             burn = gameObject.AddComponent<AudioSource>();
+            voice = gameObject.AddComponent<AudioSource>();
+            voice.playOnAwake = false;
             once.playOnAwake = burn.playOnAwake = false;
             burn.clip = Load("NitroLoop"); burn.loop = true; burn.volume = 0f;
             move = Load("MenuMove"); accept = Load("MenuAccept"); start = Load("NitroStart"); go = Load("VoiceGo"); best = Load("VoiceNewBest");
@@ -33,6 +35,16 @@ namespace HoverRacer
 
         public void Move() { Play(move, 0.5f); }
         public void Accept() { Play(accept, 0.7f); }
+        /// The announcer reads the next step of the first drive, and stops talking about the last one.
+        public void Teach(Lesson.Part part)
+        {
+            voice.Stop();
+            voice.clip = Load("Lesson" + part); voice.volume = level;
+            if (voice.clip != null) voice.Play();
+        }
+
+        public void Hush() { voice.Stop(); }
+
         public void Go() { Play(go, 1f); }
         public void NewBest() { Play(best, 1f); }
 

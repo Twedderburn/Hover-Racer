@@ -9,7 +9,7 @@ namespace HoverRacer
     /// Builds the course and runs the menus, the races and the time trials.
     public class RaceGame : MonoBehaviour
     {
-        enum Mode { Loading, Main, Courses, Cars, Settings, Race, Paused, Results }
+        enum Mode { Loading, Welcome, Main, Courses, Cars, Settings, Race, Paused, Results }
 
         /// The show starts again when nobody has touched the controls for this long.
         const float IdleSeconds = 75f;
@@ -24,6 +24,9 @@ namespace HoverRacer
         bool versus = true;
         /// true = the car screen was opened from the main menu, so Enter goes back instead of starting.
         bool browsing;
+        /// The first drive, while it lasts. Then true when it has just ended.
+        Lesson lesson;
+        bool graduated;
 
         // The course that is built, and everything that belongs to it
         Transform world;
@@ -50,7 +53,9 @@ namespace HoverRacer
         /// Best laps by course and pace.
         readonly GhostLap[,] bests = new GhostLap[Course.All.Length, Pace.All.Length];
         int level = Rivals.Default, pace = Pace.Default;
-        float Rate { get { return mode == Mode.Race || mode == Mode.Paused || mode == Mode.Results ? Pace.All[pace].rate : 1f; } }
+        float Rate { get { return mode == Mode.Race || mode == Mode.Paused || mode == Mode.Results ? Pace.All[Speed].rate : 1f; } }
+        /// The lesson is always on the slowest speed.
+        int Speed { get { return lesson != null ? 0 : pace; } }
         Texture2D logo;
 
         CraftState before;
@@ -111,7 +116,16 @@ namespace HoverRacer
                 gameObject.AddComponent<AutoReport>().look = look;
                 BeginRace();
             }
-            else ShowTitle();
+            else if (SelfCheck.Wanted) ShowTitle();
+            else FirstScreen();
+        }
+
+        /// The first launch offers a driving lesson. After that the game opens on the main menu.
+        void FirstScreen()
+        {
+            ShowTitle();
+            graduated = false;
+            if (!Lesson.Taught) Open(Mode.Welcome);
         }
 
         /// Takes the old course away and builds the chosen one.
@@ -226,6 +240,11 @@ namespace HoverRacer
         public void CheckListen() { listening = true; }
         public bool CheckListening { get { return listening; } }
         public void CheckLight() { look.Apply(); }
+        public void CheckFirst() { FirstScreen(); }
+        public string CheckMode { get { return mode.ToString(); } }
+        public Lesson CheckLesson { get { return lesson; } }
+        public string CheckChoice { get { return Course.All[course].name + ", " + Rivals.All[level].name + ", " + Pace.All[pace].name; } }
+        public float CheckPadSide { get { return Lesson.NextPad(track, sim.state).x - sim.state.x; } }
         public void CheckResume() { Resume(); }
 
         // ---- Moving between screens ----
@@ -241,6 +260,8 @@ namespace HoverRacer
 
         void ShowTitle()
         {
+            lesson = null;
+            sounds.Hush();
             Open(Mode.Main);
             fade = 1f;
             ClearRivals();
@@ -265,6 +286,27 @@ namespace HoverRacer
             BeginRace();
         }
 
+        /// The first drive: alone on Shibuya Crossing, no countdown and no lap records.
+        IEnumerator Learn()
+        {
+            versus = false; course = 0;
+            room.SetVisible(false); look.Indoors(false);
+            if (built != course) yield return Build();
+            lesson = new Lesson(sim, track, sounds, Pace.All[0].rate);
+            BeginRace();
+        }
+
+        void EndLesson()
+        {
+            bool first = !Lesson.Taught;
+            Lesson.Taught = true;
+            ShowTitle();
+            graduated = true;
+            versus = true;
+            if (first) { level = 0; pace = 0; course = 0; } // an easy first race; the course screen shows both and can change them
+            Open(Mode.Welcome);
+        }
+
         void BeginRace()
         {
             Open(Mode.Race);
@@ -281,12 +323,13 @@ namespace HoverRacer
         {
             sim.tow = 0f; sim.power = 1f;
             sim.Reset();
-            laps = new LapRecorder(track.Length, bests[course, pace]);
+            laps = new LapRecorder(track.Length, lesson != null ? null : bests[course, pace]);
             before = sim.state;
             if (versus) NewField(); else field = null;
             accumulator = 0f; countdown = 3f; camYaw = 0f; shake = 0f; message = 0f;
             camX = sim.state.x;
             sounds.Nitro(false);
+            if (lesson != null) { lesson = new Lesson(sim, track, sounds, Pace.All[0].rate); countdown = 0f; }
         }
 
         void Resume() { mode = Mode.Race; music.Muffled = false; }
@@ -328,7 +371,7 @@ namespace HoverRacer
             bool touched = input.thrust > 0f || Mathf.Abs(input.steer) > 0.05f || input.brakeLeft > 0.05f || input.brakeRight > 0.05f;
             idle = touched || auto ? 0f : idle + dt;
             if (idle > IdleSeconds) { ShowTitle(); return; }
-            if (PlayerInput.PausePressed()) { Open(Mode.Paused); music.Muffled = true; sounds.Nitro(false); return; }
+            if (PlayerInput.PausePressed()) { Open(Mode.Paused); sounds.Hush(); music.Muffled = true; sounds.Nitro(false); return; }
             if (PlayerInput.RestartPressed()) Restart();
 
             if (countdown > 0f)
@@ -339,6 +382,7 @@ namespace HoverRacer
             else Advance(dt, auto);
             sounds.Nitro(sim.state.burning);
             Draw(dt);
+            if (lesson != null) { lesson.Step(input, dt); if (lesson.Over) { EndLesson(); return; } }
             if (field != null && field.Player.finish > 0f && message <= 0f) Results();
         }
 
@@ -365,6 +409,7 @@ namespace HoverRacer
                     sim.Step(input, PhysicsStep * Rate);
                 }
                 if (!racing) continue;
+                if (lesson != null) { shake = Mathf.Max(shake, Mathf.Clamp01(sim.state.wallHit / 30f)); continue; }
 
                 float lastBefore = laps.lastTime;
                 bool record = laps.Tick(sim.state, PhysicsStep);
@@ -390,13 +435,15 @@ namespace HoverRacer
         {
             switch (mode)
             {
-                case Mode.Main: return new[] { "Race", "Time trial", "Cars", "Settings", "Quit" };
+                case Mode.Main: return new[] { "Race", "Time trial", "Learn to drive", "Cars", "Settings", "Quit" };
+                case Mode.Welcome: return graduated ? new[] { "First race", "Main menu" } : new[] { "Learn to drive", "Skip" };
                 case Mode.Settings:
                     if (page == "Video") return Lines(null, Options.Video);
                     if (page == "Graphics") return Lines("Preset", Options.Graphics);
                     if (page == "Audio") return new[] { "Music", "Effects", "Back" };
                     if (page == "Controls") return new string[Keymap.Names.Length + 2];
                     return new[] { "Video", "Graphics", "Controls", "Audio", "Back" };
+                case Mode.Paused when lesson != null: return new[] { "Resume", "Start again", "Settings", "Skip the lesson" };
                 case Mode.Paused: return new[] { "Resume", versus ? "Restart race" : "Restart lap", "Settings", "Main menu" };
                 case Mode.Results: return new[] { "Race again", "Choose a course", "Main menu" };
                 default: return new string[0];
@@ -471,6 +518,10 @@ namespace HoverRacer
             {
                 case "Race": versus = true; Open(Mode.Courses); break;
                 case "Time trial": versus = false; Open(Mode.Courses); break;
+                case "Learn to drive": StartCoroutine(Learn()); break;
+                case "Skip": case "Skip the lesson": Lesson.Taught = true; versus = true; ShowTitle(); break;
+                case "First race": versus = true; ShowTitle(); Open(Mode.Courses); break;
+                case "Start again": Resume(); Restart(); break;
                 case "Cars": browsing = true; Open(Mode.Cars); break;
                 case "Settings": fromPause = mode == Mode.Paused; page = "Settings"; Open(Mode.Settings); break;
                 case "Video": case "Graphics": case "Controls": case "Audio": page = now; pick = 0; slot = 0; note = ""; break;
@@ -490,7 +541,7 @@ namespace HoverRacer
             Options.ForgetScreen();
             if (page != "Settings") { pick = Array.IndexOf(new[] { "Video", "Graphics", "Controls", "Audio" }, page); page = "Settings"; return; }
             Open(fromPause ? Mode.Paused : Mode.Main);
-            pick = fromPause ? 2 : 3;
+            pick = fromPause ? 2 : 4;
         }
 
         // ---- Key mapping ----
@@ -664,6 +715,7 @@ namespace HoverRacer
             {
                 case Mode.Loading: LoadingScreen(w, h); return;
                 case Mode.Main: MainScreen(w, h); break;
+                case Mode.Welcome: WelcomeScreen(w, h); break;
                 case Mode.Settings: SettingsScreen(w, h); break;
                 case Mode.Courses: CourseScreen(w, h); break;
                 case Mode.Cars: CarScreen(w, h); break;
@@ -700,7 +752,16 @@ namespace HoverRacer
         {
             Side(w, h);
             Logo(70f, 50f, 720f);
-            List(110f, 570f, 60f);
+            List(110f, 520f, 60f);
+            Display.Keys("Enter", "Select", "UpDown", "Move");
+        }
+
+        void WelcomeScreen(float w, float h)
+        {
+            Side(w, h);
+            Logo(70f, 50f, 720f);
+            Display.Text(graduated ? "You know the basics" : "First time here?", 110f, 610f, 44f, Display.Soft, 0, true);
+            List(110f, 670f, 60f);
             Display.Keys("Enter", "Select", "UpDown", "Move");
         }
 
@@ -806,7 +867,8 @@ namespace HoverRacer
 
         void Hud(float w, float h)
         {
-            dials.Draw(sim.state, input, laps, MapOf(course), track.Length, field, tuning, Pace.All[pace].rate);
+            dials.Draw(sim.state, input, lesson != null ? null : laps, MapOf(course), track.Length, field, tuning, Pace.All[Speed].rate);
+            if (lesson != null) { lesson.Draw(w); return; }
             if (countdown > 0f) Display.Lit(Mathf.CeilToInt(countdown).ToString(), w * 0.5f, h * 0.36f, 220f, Display.White);
             else if (message > 0f) Display.Lit(messageText, w * 0.5f, h * 0.24f, 110f, new Color(1f, 1f, 1f, Mathf.Clamp01(message * 2f)));
         }
