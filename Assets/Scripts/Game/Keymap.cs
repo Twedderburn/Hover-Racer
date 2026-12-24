@@ -80,21 +80,25 @@ namespace HoverRacer
             PlayerPrefs.Save();
         }
 
-        static ButtonControl Control(int a, int slot)
+        static ButtonControl Control(int a, int slot) { return Control(a, slot, Gamepad.current); }
+
+        static ButtonControl Control(int a, int slot, Gamepad pad)
         {
             int code = map[a, slot];
             if (code == None) return null;
             if (slot < 2) return Keyboard.current != null ? Keyboard.current[(Key)code] : null;
-            return Gamepad.current != null ? Gamepad.current[(GamepadButton)code] : null;
+            return pad != null ? pad[(GamepadButton)code] : null;
         }
 
         /// 0 to 1. Triggers can be pressed part of the way.
-        public static float Value(Act a)
+        public static float Value(Act a) { return Value(a, true, Gamepad.current); }
+
+        public static float Value(Act a, bool keys, Gamepad pad)
         {
             float v = 0f;
-            for (int s = 0; s < Slots; s++)
+            for (int s = keys ? 0 : 2; s < Slots; s++)
             {
-                ButtonControl b = Control((int)a, s);
+                ButtonControl b = Control((int)a, s, pad);
                 if (b != null) v = Mathf.Max(v, b.ReadValue());
             }
             return v;

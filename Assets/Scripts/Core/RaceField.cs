@@ -8,7 +8,16 @@ namespace HoverRacer
     {
         public string name;
         public HoverSim sim;
+        /// Somebody is at the wheel, here or on another computer.
         public bool player;
+        /// Which person, 0 is the first. -1 = a computer driver.
+        public int seat = -1;
+        /// Driven on another computer. Its place on the road comes over the network.
+        public bool remote;
+        /// What the person at the wheel is doing.
+        public CraftInput input;
+        /// Hardest knock in the last step, m/s.
+        public float knock;
         public int body, colour;
         /// 1 = first.
         public int place, grid;
@@ -18,6 +27,38 @@ namespace HoverRacer
 
         internal float skill, nerve, lane, aside, wait, lapStart;
         internal int lap = -1;
+        // The last news from the network, and the race clock when it was sent
+        CraftState news;
+        float newsAt = -1f;
+
+        /// News that is older than what we have is thrown away: packets can arrive in the wrong order.
+        public void Hear(CraftState state, float sent, float finish, float bestLap)
+        {
+            if (!remote || sent < newsAt) return;
+            news = state; newsAt = sent;
+            this.finish = finish; this.bestLap = bestLap;
+        }
+
+        /// Moves a car from another computer: it drives on by itself between two pieces of news, and is pulled gently to where it should be.
+        internal void Glide(Track track, float clock, float dt, float pace)
+        {
+            if (newsAt < 0f) return;
+            float late = Mathf.Clamp(clock - newsAt, 0f, 0.5f) * pace;
+            CraftState old = sim.state, c = news;
+            float hereAt = old.lap * track.Length + old.s + old.vForward / Mathf.Max(0.3f, 1f - track.Sample(old.s).curve * old.x) * dt;
+            float there = news.lap * track.Length + news.s + news.vForward / Mathf.Max(0.3f, 1f - track.Sample(news.s).curve * news.x) * late;
+            float thereX = Mathf.Clamp(news.x + news.vSide * late, -Track.HalfWidth + HoverSim.CraftHalfWidth, Track.HalfWidth - HoverSim.CraftHalfWidth);
+            float pull = Mathf.Abs(there - hereAt) > 40f ? 1f : 1f - Mathf.Exp(-9f * dt);
+            float at = Mathf.Lerp(hereAt, there, pull);
+            c.lap = Mathf.FloorToInt(at / track.Length);
+            c.s = Mathf.Clamp(at - c.lap * track.Length, 0f, track.Length - 0.001f);
+            c.x = Mathf.Lerp(old.x + old.vSide * dt, thereX, pull);
+            c.h = Mathf.Lerp(old.h, news.h, pull); c.yaw = Mathf.Lerp(old.yaw, news.yaw, pull); c.steer = Mathf.Lerp(old.steer, news.steer, pull);
+            sim.state = c;
+        }
+
+        /// The person left. A computer driver takes over from here.
+        public void Release() { player = remote = false; }
         public CraftState before;
 
         public float Progress(Track t) { return sim.state.lap * t.Length + sim.state.s; }
@@ -32,12 +73,18 @@ namespace HoverRacer
 
         public readonly Racer[] cars = new Racer[Size];
         public readonly List<Racer> order = new List<Racer>();
+        /// The person this screen belongs to.
         public Racer Player { get; private set; }
+        /// Everybody who is not a computer driver, by seat.
+        public readonly List<Racer> people = new List<Racer>();
         public float clock;
         /// For the course check.
         public int passes, touches, leadChanges;
         /// Hardest knock the player took in the last step, m/s.
         public float knock;
+
+        public float Length { get { return track.Length; } }
+        public Track Road { get { return track; } }
 
         readonly Track track;
         readonly CraftTuning tuning;
@@ -46,18 +93,20 @@ namespace HoverRacer
         readonly float pace;
 
         /// The player starts at the back. With nobody at the wheel the first car drives itself (tests, title).
-        public RaceField(Track track, CraftTuning tuning, HoverSim player, int seed, bool selfDrive = false, Rivals level = null, float pace = 1f)
+        public RaceField(Track track, CraftTuning tuning, HoverSim player, int seed, bool selfDrive = false, Rivals level = null, float pace = 1f, string[] names = null, int mine = 0)
         {
+            string[] drivers = names ?? new[] { "You" };
             this.track = track; this.tuning = tuning; this.pace = pace;
             this.level = level = level ?? Rivals.All[Rivals.Default];
             var random = new System.Random(seed);
-            var names = new List<string>(Names);
+            var free = new List<string>(Names);
             for (int i = 0; i < Size; i++)
             {
-                bool me = i == Size - 1;
-                int pick = random.Next(names.Count);
-                var r = new Racer { sim = me ? player : new HoverSim(track, tuning), player = me && !selfDrive, name = me ? "You" : names[pick], grid = i + 1, place = i + 1 };
-                if (!me) names.RemoveAt(pick);
+                int seat = Size - 1 - i; // people start at the back, the first of them last
+                bool person = seat < drivers.Length, me = seat == mine;
+                int pick = random.Next(free.Count);
+                var r = new Racer { sim = me ? player : new HoverSim(track, tuning), player = person && !selfDrive, seat = person ? seat : -1, name = person ? drivers[seat] : free[pick], grid = i + 1, place = i + 1 };
+                if (!person) free.RemoveAt(pick);
                 // Quicker drivers start nearer the front, but not in strict order
                 float rank = (Size - 1 - i) / (float)(Size - 1);
                 float form = Mathf.Clamp01(rank * 0.7f + (float)random.NextDouble() * 0.3f);
@@ -65,7 +114,7 @@ namespace HoverRacer
                 r.nerve = Mathf.Lerp(level.nerveLow, level.nerveHigh, form);
                 r.lane = Mathf.Lerp(-3f, 3f, (float)random.NextDouble());
                 r.wait = 0.05f + 0.3f * (float)random.NextDouble();
-                if (me) { r.skill = 1f; r.nerve = 0.95f; }
+                if (person) { r.skill = 1f; r.nerve = 0.95f; }
 
                 int row = i / 4, col = i % 4;
                 r.sim.Reset();
@@ -76,6 +125,7 @@ namespace HoverRacer
                 cars[i] = r;
                 order.Add(r);
                 if (me) Player = r;
+                if (person) people.Insert(0, r);
             }
         }
 
@@ -83,18 +133,27 @@ namespace HoverRacer
         {
             clock += dt;
             dt *= pace;
-            knock = 0f;
+            Player.input = playerInput;
+            Racer lead = people[0];
+            foreach (Racer r in people) if (r.Progress(track) > lead.Progress(track)) lead = r;
+            leader = lead.Progress(track);
             foreach (Racer r in cars)
             {
+                r.knock = 0f;
                 r.before = r.sim.state;
+                if (r.remote) { r.Glide(track, clock, dt, pace); continue; }
                 r.sim.tow = Mathf.MoveTowards(r.sim.tow, Tow(r), dt * 0.6f);
-                CraftInput input = r.player && r.finish == 0f ? playerInput : Think(r, dt);
+                CraftInput input = r.player && r.finish == 0f ? r.input : Think(r, dt);
                 r.sim.Step(input, dt);
             }
             Touch();
-            foreach (Racer r in cars) Count(r);
+            knock = Player.knock;
+            foreach (Racer r in cars) if (!r.remote) Count(r);
             Rank();
         }
+
+        /// How far the quickest person is. The computer drivers pace themselves by it.
+        float leader;
 
         CraftInput Think(Racer r, float dt)
         {
@@ -124,7 +183,7 @@ namespace HoverRacer
             r.aside = Mathf.MoveTowards(r.aside, want, (blocked ? 16f : clock < 8f ? 4f : 7f) * dt);
 
             // Nobody drives away for good: cars ahead of the player ease off a little, cars behind push a little
-            float far = r == Player ? 0f : Mathf.Clamp((r.Progress(track) - Player.Progress(track)) / 500f, -1f, 1f);
+            float far = r.seat >= 0 ? 0f : Mathf.Clamp((r.Progress(track) - leader) / 500f, -1f, 1f);
             r.sim.power = r.finish > 0f ? 0.6f : r.skill * r.skill * (1f - (far > 0f ? level.wait : level.chase) * far);
             CraftInput i = AutoDriver.Drive(c, track, tuning, Mathf.Clamp(path + r.aside, -24f, 24f) - path, r.nerve - 0.03f * Mathf.Max(0f, far), !blocked);
             if (level.polite && far > 0f) i.nitro = false;
@@ -151,6 +210,7 @@ namespace HoverRacer
                 for (int k = i + 1; k < Size; k++)
                 {
                     Racer a = cars[i], b = cars[k];
+                    if (a.remote && b.remote) continue;
                     CraftState p = a.sim.state, q = b.sim.state;
                     float gap = Gap(q.s, p.s), side = q.x - p.x;
                     float deep = CarLength - Mathf.Abs(gap), wide = CarWidth - Mathf.Abs(side);
@@ -171,9 +231,12 @@ namespace HoverRacer
                         hit = Mathf.Max(0f, into);
                         if (into > 0f) { p.vForward = Mathf.Max(0f, p.vForward - dir * into * 0.6f); q.vForward = Mathf.Max(0f, q.vForward + dir * into * 0.6f); }
                     }
-                    a.sim.state = p; b.sim.state = q;
+                    // Each computer moves only its own cars. The other one works out its half of the same knock.
+                    if (!a.remote) a.sim.state = p;
+                    if (!b.remote) b.sim.state = q;
                     if (hit > 1.5f) touches++;
-                    if (a.player || b.player) knock = Mathf.Max(knock, hit);
+                    if (a.player) a.knock = Mathf.Max(a.knock, hit);
+                    if (b.player) b.knock = Mathf.Max(b.knock, hit);
                 }
         }
 

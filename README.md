@@ -19,6 +19,8 @@ An anti-gravity racing game for Windows. Twelve cars, three laps, five tracks th
 ## What is in it
 
 - Race against 11 rivals on four levels, from Easy to Expert, or run a time trial against your own ghost
+- Split screen for two, and LAN races for up to eight people. Computer drivers fill the other places
+- A six-step driving lesson on the first launch
 - Three speeds: Cruise, Sport and Turbo, each with its own best laps
 - Five car bodies with 61 looks
 - Nitro, boost pads, slipstream and an airbrake on each side
@@ -33,6 +35,12 @@ An anti-gravity racing game for Windows. Twelve cars, three laps, five tracks th
 The file is not signed, so Windows SmartScreen may show a warning. Choose **More info**, then **Run anyway**.
 
 It needs 64-bit Windows and a graphics card with DirectX 12. Ray tracing needs an RTX-class card. On an RTX 4050 laptop at 1920 x 1080, Sakura Forest, the heaviest track, runs at 110 fps on Low and 57 fps on High.
+
+## Play together
+
+**Split screen:** Multiplayer > Split screen. Use one keyboard, a keyboard and a controller, or two controllers. The screen shows who presses what.
+
+**On one network:** one player picks **Host on this network**, the others pick **Join on this network**. Races show up by themselves. The first time, Windows Firewall asks whether to allow the game: allow it on private networks. Everybody needs the same version of the game.
 
 ## Controls
 
@@ -54,9 +62,9 @@ Unity 6000.3.28f1 with HDRP, on Windows with DirectX 12. Open the folder and pre
 
 The music and sound files are not in this repository, so a game started from source is silent. They ship inside the download.
 
-- `Assets/Scripts/Core`: tracks, hover physics, rivals, lap timing and ghosts. No scene objects.
+- `Assets/Scripts/Core`: tracks, hover physics, rivals, lap timing, ghosts and the network code (`Lan.cs`). No scene objects.
 - `Assets/Scripts/Game`: scenery, cars, light, menus, input and sound. The whole game is built in code when it starts.
-- `Assets/Editor`: import rules, the demo build and the track check.
+- `Assets/Editor`: import rules, the demo build, the track check and the network check.
 - `Art`: Blender files and the Python scripts that make the scenery, cars and textures. They use fixed folder paths, so change those first.
 
 ## How it was made

@@ -6,18 +6,21 @@ namespace HoverRacer
     /// Reads controller and keyboard together, so either works at any time.
     public static class PlayerInput
     {
-        public static CraftInput Read()
+        public static CraftInput Read() { return Read(true, Gamepad.current); }
+
+        /// Only these: the keyboard or not, and one controller or none.
+        public static CraftInput Read(bool keys, Gamepad pad)
         {
             var i = new CraftInput();
-            i.steer = Keymap.Value(Act.SteerRight) - Keymap.Value(Act.SteerLeft);
-            i.thrust = Keymap.Held(Act.Thrust) ? 1f : 0f;
-            float both = Keymap.Value(Act.Brake);
-            i.brakeLeft = Mathf.Max(both, Keymap.Value(Act.AirbrakeLeft));
-            i.brakeRight = Mathf.Max(both, Keymap.Value(Act.AirbrakeRight));
-            i.nitro = Keymap.Held(Act.Nitro);
-            if (Gamepad.current != null)
+            i.steer = Keymap.Value(Act.SteerRight, keys, pad) - Keymap.Value(Act.SteerLeft, keys, pad);
+            i.thrust = Keymap.Value(Act.Thrust, keys, pad) > 0.5f ? 1f : 0f;
+            float both = Keymap.Value(Act.Brake, keys, pad);
+            i.brakeLeft = Mathf.Max(both, Keymap.Value(Act.AirbrakeLeft, keys, pad));
+            i.brakeRight = Mathf.Max(both, Keymap.Value(Act.AirbrakeRight, keys, pad));
+            i.nitro = Keymap.Value(Act.Nitro, keys, pad) > 0.5f;
+            if (pad != null)
             {
-                float x = Gamepad.current.leftStick.x.ReadValue(); // the stick always steers
+                float x = pad.leftStick.x.ReadValue(); // the stick always steers
                 i.steer += Mathf.Sign(x) * x * x; // fine control near the centre
             }
             i.steer = Mathf.Clamp(i.steer, -1f, 1f);
@@ -27,7 +30,11 @@ namespace HoverRacer
         public static bool RestartPressed() { return Keymap.Pressed(Act.Restart); }
 
         /// Esc always works, so nobody can lock themselves out of the menu.
-        public static bool PausePressed() { return Keymap.Pressed(Act.Pause) || EscPressed(); }
+        public static bool PausePressed()
+        {
+            foreach (Gamepad g in Gamepad.all) if (g.startButton.wasPressedThisFrame && g != Gamepad.current) return true; // the second player's controller
+            return Keymap.Pressed(Act.Pause) || EscPressed();
+        }
 
         public static bool EscPressed() { return Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame; }
 

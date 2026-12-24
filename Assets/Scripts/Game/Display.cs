@@ -12,7 +12,7 @@ namespace HoverRacer
         public static float Width { get; private set; }
         public static float Height { get; private set; }
 
-        static Matrix4x4 screen;
+        static Matrix4x4 screen, whole;
         static float scale;
         static Font heavy, light;
         static Texture2D arrow;
@@ -24,10 +24,33 @@ namespace HoverRacer
             scale = Mathf.Max(Screen.height / 1080f, 0.5f);
             screen = GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             Width = Screen.width / scale; Height = Screen.height / scale;
+            whole = screen;
             if (heavy != null) return;
             heavy = Resources.Load<Font>("Fonts/SairaExtraCondensed-ExtraBold"); // Unity 6.3 only draws with fonts that are in the project
             light = Resources.Load<Font>("Fonts/SairaExtraCondensed-SemiBold"); // for small text
             arrow = Resources.Load<Texture2D>("UI/Brake");
+        }
+
+        /// From here everything is drawn into a part of the screen: 0..1 from the top, and how big. Whole() ends it.
+        public static void Part(float top, float share, float size)
+        {
+            float full = Screen.height / scale;
+            screen = GUI.matrix = whole * Matrix4x4.TRS(new Vector3(0f, full * top, 0f), Quaternion.identity, new Vector3(size, size, 1f));
+            Width = Screen.width / scale / size; Height = full * share / size;
+        }
+
+        public static void Whole()
+        {
+            screen = GUI.matrix = whole;
+            Width = Screen.width / scale; Height = Screen.height / scale;
+        }
+
+        /// A point in the world, in the units of this screen. z is the distance; negative is behind the camera.
+        public static Vector3 At(Camera cam, Vector3 point)
+        {
+            Vector3 p = cam.WorldToScreenPoint(point);
+            Vector3 q = screen.inverse.MultiplyPoint3x4(new Vector3(p.x, Screen.height - p.y, 0f));
+            return new Vector3(q.x, q.y, p.z);
         }
 
         /// y is the middle of the first line. align: 0 = left, 1 = centre, 2 = right.
@@ -243,7 +266,7 @@ namespace HoverRacer
         /// 0..1 across the picture, y down.
         Vector2 At(Vector3 p) { return new Vector2(0.5f + (p.x - middle.x) * zoom, 0.5f - (p.z - middle.y) * zoom); }
 
-        public void Draw(float x, float y, float size, float alpha, float s = -1f, RaceField field = null)
+        public void Draw(float x, float y, float size, float alpha, float s = -1f, RaceField field = null, Racer me = null)
         {
             Display.Picture(picture, x, y, size, size, alpha);
             Vector2 a = At(track.Sample(0f).pos) * size;
@@ -252,10 +275,10 @@ namespace HoverRacer
             if (field != null)
                 foreach (Racer r in field.cars)
                 {
-                    if (r == field.Player) continue;
+                    if (r == me) continue;
                     Vector2 q = At(track.Sample(r.sim.state.s).pos) * size;
                     Display.Dot(x + q.x, y + q.y, size * 0.046f, new Color(0f, 0f, 0f, 0.8f));
-                    Display.Dot(x + q.x, y + q.y, size * 0.034f, new Color32(0xff, 0xb0, 0x2e, 255));
+                    Display.Dot(x + q.x, y + q.y, size * 0.034f, r.seat >= 0 ? Display.Pink : (Color)new Color32(0xff, 0xb0, 0x2e, 255));
                 }
             Vector2 b = At(track.Sample(s).pos) * size;
             Display.Dot(x + b.x, y + b.y, size * 0.062f, new Color(0f, 0.05f, 0.08f, 0.7f));
@@ -277,7 +300,7 @@ namespace HoverRacer
             brake = Resources.Load<Texture2D>("UI/Brake");
         }
 
-        public void Draw(CraftState c, CraftInput input, LapRecorder laps, CourseMap map, float trackLength, RaceField field, CraftTuning tuning, float rate)
+        public void Draw(CraftState c, CraftInput input, LapRecorder laps, CourseMap map, float trackLength, RaceField field, CraftTuning tuning, float rate, Racer me = null)
         {
             float X = Display.Width - 596f, Y = Display.Height - 468f;
             if (Event.current.type == EventType.Repaint)
@@ -308,11 +331,11 @@ namespace HoverRacer
             Display.Ring(cx, cy, 80f, 9f, -120f, end, fuel);
             Display.Turned(tank, cx, cy, 40f, 188f, end, Color.white);
 
-            if (laps != null) TopBar(c, laps, map, trackLength, field);
+            if (laps != null) TopBar(c, laps, map, trackLength, field, me);
 
-            map.Draw(52f, Display.Height - 298f, 250f, 0.9f, c.s, field);
+            map.Draw(52f, Display.Height - 298f, 250f, 0.9f, c.s, field, me);
             if (field == null) return;
-            string place = field.Player.place.ToString();
+            string place = me.place.ToString();
             float left = 60f, line = Display.Height - 372f;
             Display.Text(place, left + 3f, line + 4f, 150f, new Color(0f, 0f, 0f, 0.6f), 0, true);
             Display.Text(place, left, line, 150f, Display.White, 0, true);
@@ -322,7 +345,7 @@ namespace HoverRacer
         }
 
         /// Lap, time and gap in one slanted bar at the top, with a line below that fills up as the lap goes by.
-        static void TopBar(CraftState c, LapRecorder laps, CourseMap map, float trackLength, RaceField field)
+        static void TopBar(CraftState c, LapRecorder laps, CourseMap map, float trackLength, RaceField field, Racer me)
         {
             const float wide = 660f, high = 84f, top = 26f;
             float mid = Display.Width * 0.5f, line = top + high * 0.5f;
@@ -342,7 +365,6 @@ namespace HoverRacer
             if (field != null)
             {
                 // Seconds to the car in front, or to the one behind when leading
-                Racer me = field.Player;
                 Racer other = field.order[me.place == 1 ? 1 : me.place - 2];
                 float seconds = Mathf.Abs(other.Progress(map.Course) - me.Progress(map.Course)) / Mathf.Max(40f, c.Speed);
                 ahead = me.place == 1;

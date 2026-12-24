@@ -10,7 +10,8 @@ namespace HoverRacer
         public const int SharpLayer = 10;
 
         /// Set when the camera jumps, so that one frame is not smeared across the screen.
-        public static bool Skip;
+        public static bool Skip { set { if (value) skipped = Time.frameCount; } }
+        static int skipped = -1;
 
         /// 1 = a normal film camera. Higher = more sense of speed.
         public float amount = 1.6f;
@@ -34,7 +35,7 @@ namespace HoverRacer
 
         protected override void Execute(CustomPassContext ctx)
         {
-            if (Skip) { Skip = false; return; }
+            if (Time.frameCount - skipped < 2) return; // for every camera, not only the first
             if (blur == null || ctx.hdCamera.camera.cameraType != CameraType.Game) return;
 
             // 1. Mark the pixels where the road or a craft is in front
