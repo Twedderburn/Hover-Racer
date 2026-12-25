@@ -27,7 +27,7 @@ namespace HoverRacer
                 t.Add(i); t.Add(i + 1); t.Add(i + 2); t.Add(i); t.Add(i + 2); t.Add(i + 3);
             }
 
-            public void Spawn(string name, Material[] mats, Transform root)
+            public MeshRenderer Spawn(string name, Material[] mats, Transform root)
             {
                 var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
                 mesh.SetVertices(v); mesh.SetUVs(0, uv);
@@ -40,6 +40,7 @@ namespace HoverRacer
                 var r = g.AddComponent<MeshRenderer>();
                 r.sharedMaterials = mats;
                 r.shadowCastingMode = ShadowCastingMode.Off;
+                return r;
             }
         }
 
@@ -54,6 +55,10 @@ namespace HoverRacer
             Material[] mats = { m.road, m.Named(plain ? "Concrete" : "DarkMetal"), m.Named(left), m.Named(right), m.Named("Concrete"), m.paint };
             for (int i = 0; i < track.Count; i += ChunkSize)
                 BuildChunk(track, i, Mathf.Min(ChunkSize, track.Count - i), mats, root);
+            Material[] marks = { m.Named("RoadPatch"), m.Named("RoadWorn"), m.paint, m.Named("RoadRed"), m.Named("RoadStud"), m.Named("DarkMetal"), m.Named("RoadArrow"), m.Named("RoadAds") };
+            bool ads = course == "warehouse" || course == "satoyama"; // the two courses with the emptiest roadside
+            for (int i = 0; i < track.Count; i += ChunkSize)
+                BuildMarks(track, i, Mathf.Min(ChunkSize, track.Count - i), marks, ads, root);
             foreach (BoostPad p in track.pads) BuildPad(track, p, m.pad, root);
             if (course == "shibuya") BuildCrossing(track, m.paint, root); else BuildLine(track, m.paint, root);
         }
@@ -99,6 +104,106 @@ namespace HoverRacer
         static void Line(Shape q, TrackFrame a, TrackFrame b, float x, float half)
         {
             q.Quad(5, At(a, x - half, 0.015f), At(b, x - half, 0.015f), At(b, x + half, 0.015f), At(a, x + half, 0.015f), 0, 1, 0, 1);
+        }
+
+        const float Bend = 0.0035f; // rad/m: from here on a corner gets kerbs and arrow boards
+
+        /// What makes a road look used: repairs, seams, worn driving lines, studs, kerbs, and arrow boards at the corners.
+        static void BuildMarks(Track track, int start, int count, Material[] mats, bool ads, Transform root)
+        {
+            var q = new Shape(mats.Length);
+            var random = new System.Random(start + 7);
+            float w = Track.HalfWidth, step = track.Length / track.Count;
+            int every = Mathf.Max(1, Mathf.RoundToInt(18f / step)), apart = Mathf.Max(8, Mathf.RoundToInt(110f / step));
+            for (int i = start; i < start + count; i++)
+            {
+                TrackFrame a = track.Raw(i), b = track.Raw(i + 1);
+                float s = i * step;
+                // Two worn lines where everybody drives
+                float x0 = track.Line.X(s), x1 = track.Line.X((i + 1) % track.Count * step);
+                for (int side = -1; side <= 1; side += 2)
+                    Strip(q, 1, a, b, x0 + side * 1.2f - 0.5f, x1 + side * 1.2f - 0.5f, 1f, 0.011f, s, step);
+                if (i % 8 == 5) // studs between the dashes
+                    for (int lane = -2; lane <= 2; lane++)
+                    {
+                        Vector3 along = a.forward * 0.6f;
+                        q.Quad(4, At(a, lane * 10.6f - 0.11f, 0.03f), At(a, lane * 10.6f - 0.11f, 0.03f) + along, At(a, lane * 10.6f + 0.11f, 0.03f) + along, At(a, lane * 10.6f + 0.11f, 0.03f), 0, 1, 0, 1);
+                    }
+                if (i % 25 == 12) // a seam across the whole road
+                {
+                    Vector3 along = a.forward * 0.14f;
+                    q.Quad(1, At(a, -w, 0.012f), At(a, -w, 0.012f) + along, At(a, w, 0.012f) + along, At(a, w, 0.012f), 0, 6f, 0, 0.02f);
+                }
+                if (ads && i % apart == apart / 2)
+                    for (int n = 0; n < 4; n++) Advert(q, track.Sample(s + n * 7f), i / apart % 2 == 0 ? -1f : 1f, (i / apart + n) % 4);
+                if (Mathf.Abs(a.curve) < Bend) continue;
+                if (Mathf.Abs(track.Raw(i - 1).curve) < Bend) // the bend starts here: arrows on the road before it
+                    for (int n = 0; n < 3; n++)
+                        for (int lane = -1; lane <= 1; lane++) Painted(q, track.Sample(s - 40f - n * 22f), lane * 21.2f - 5.3f * lane, a.curve > 0f ? 1f : -1f);
+                int kerb = i / 2 % 2 == 0 ? 2 : 3;
+                Strip(q, kerb, a, b, -w, -w, 1.4f, 0.014f, s, step);
+                Strip(q, kerb, a, b, w - 1.4f, w - 1.4f, 1.4f, 0.014f, s, step);
+                if (i % every == 0) Board(q, a, a.curve > 0f ? 1f : -1f);
+            }
+            for (int n = 0; n < 5; n++) // repairs
+            {
+                int at = start + random.Next(count), length = 2 + random.Next(5);
+                float x = -w + 2f + (float)random.NextDouble() * (2f * w - 10f), wide = 2.5f + (float)random.NextDouble() * 4f;
+                for (int i = at; i < at + length; i++)
+                    Strip(q, 0, track.Raw(i), track.Raw(i + 1), x, x, wide, 0.008f, i * step, step);
+            }
+            q.Spawn("Marks " + start, mats, root).rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off; // flat paint needs no place in the reflections
+        }
+
+        static void Strip(Shape q, int mat, TrackFrame a, TrackFrame b, float x0, float x1, float wide, float y, float s, float step)
+        {
+            q.Quad(mat, At(a, x0, y), At(b, x1, y), At(b, x1 + wide, y), At(a, x0 + wide, y), x0 / Tile, (x0 + wide) / Tile, s / Tile, (s + step) / Tile);
+        }
+
+        /// An arrow board on two posts behind the outer barrier. turn: 1 = the road bends to the right.
+        static void Board(Shape q, TrackFrame f, float turn)
+        {
+            float mid = -turn * (Track.HalfWidth + 2.6f);
+            Face(q, 5, f, mid - 2.1f, mid + 2.1f, 1.9f, 4.5f, 0f);
+            Face(q, 5, f, mid - 1.6f, mid - 1.4f, -1.3f, 1.9f, 0.05f);
+            Face(q, 5, f, mid + 1.4f, mid + 1.6f, -1.3f, 1.9f, 0.05f);
+            for (int half = -1; half <= 1; half += 2)
+            {
+                const float y = 3.2f, tall = 1.0f;
+                Vector3 off = f.forward * -0.03f;
+                Vector3 back = At(f, mid - turn * 1.2f, y + half * tall) + off, front = At(f, mid, y + half * tall) + off;
+                Vector3 tip = At(f, mid + turn * 1.2f, y) + off, notch = At(f, mid, y) + off;
+                if (turn * half > 0f) q.Quad(6, back, front, tip, notch, 0, 1, 0, 1); else q.Quad(6, notch, tip, front, back, 0, 1, 0, 1);
+            }
+        }
+
+        /// A wide arrow painted flat on the road.
+        static void Painted(Shape q, TrackFrame f, float x, float turn)
+        {
+            for (int half = -1; half <= 1; half += 2)
+            {
+                Vector3 far = f.forward * (half * 4.5f);
+                Vector3 back = At(f, x - turn * 2.4f, 0.017f) + far, front = At(f, x - turn * 0.6f, 0.017f) + far, tip = At(f, x + turn * 2.4f, 0.017f), notch = At(f, x + turn * 0.6f, 0.017f);
+                if (turn * half > 0f) q.Quad(2, back, front, tip, notch, 0, 1, 0, 1); else q.Quad(2, notch, tip, front, back, 0, 1, 0, 1);
+            }
+        }
+
+        /// A billboard that stands on the barrier and faces the road. side: -1 = left. which: 0 to 3, the wide pictures of the sign sheet.
+        static void Advert(Shape q, TrackFrame f, float side, int which)
+        {
+            float x = side * (Track.HalfWidth + WallLean + 0.2f), u = which % 2 * 0.5f, v = which / 2 * 0.25f;
+            const float low = 1.75f, high = 5.05f;
+            Vector3 along = f.forward * (-side * 3.3f); // from the reader's left to the reader's right
+            Vector3 a = At(f, x, low) - along, b = At(f, x, high) - along, c = At(f, x, high) + along, d = At(f, x, low) + along, back = f.right * (side * 0.08f);
+            q.Quad(7, a, b, c, d, u + 0.002f, u + 0.498f, v + 0.002f, v + 0.248f);
+            q.Quad(5, d + back, c + back, b + back, a + back, 0, 1, 0, 1);
+        }
+
+        /// An upright rectangle that faces the drivers, and its back.
+        static void Face(Shape q, int mat, TrackFrame f, float x0, float x1, float y0, float y1, float behind)
+        {
+            Vector3 off = f.forward * behind, a = At(f, x0, y0) + off, b = At(f, x0, y1) + off, c = At(f, x1, y1) + off, d = At(f, x1, y0) + off;
+            q.Quad(mat, a, b, c, d, 0, 1, 0, 1); q.Quad(mat, d, c, b, a, 0, 1, 0, 1);
         }
 
         static void BuildPad(Track track, BoostPad p, Material m, Transform root)

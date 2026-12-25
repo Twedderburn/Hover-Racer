@@ -56,7 +56,7 @@ namespace HoverRacer
             PlayerSettings.SplashScreen.show = false;
             // The default (Windows.Gaming.Input) sometimes locks up at start, before a window opens
             PlayerSettings.windowsGamepadBackendHint = WindowsGamepadBackendHint.WindowsGamepadBackendHintXInput;
-            PlayerSettings.bundleVersion = "0.1";
+            PlayerSettings.bundleVersion = "1.1.0";
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Editor/Icon.png");
             if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
 

@@ -56,7 +56,6 @@ namespace HoverRacer
         float Rate { get { return mode == Mode.Race || mode == Mode.Paused || mode == Mode.Results ? Pace.All[Speed].rate : 1f; } }
         /// The lesson is always on the slowest speed.
         int Speed { get { return lesson != null ? 0 : pace; } }
-        Texture2D logo;
 
         CraftState before;
         CraftInput input;
@@ -92,7 +91,7 @@ namespace HoverRacer
                 Options.ApplyFrames();
                 Cursor.visible = false;
             }
-            logo = Resources.Load<Texture2D>("UI/Logo");
+            tube = new Tube();
             yield return null; // let the loading screen appear before the heavy work
             yield return null;
 
@@ -105,6 +104,9 @@ namespace HoverRacer
             music.transform.SetParent(transform, false);
             sounds = new GameObject("Sounds").AddComponent<Sounds>();
             sounds.transform.SetParent(transform, false);
+            sparks = new GameObject("Sparks").AddComponent<Sparks>();
+            sparks.transform.SetParent(transform, false);
+            sparks.material = mats.Named("Spark");
             course = Mathf.Clamp(PlayerPrefs.GetInt(CourseKey, 0), 0, Course.All.Length - 1);
             if (auto) course = 0;
             level = SelfCheck.Wanted ? Rivals.Default : Mathf.Clamp(PlayerPrefs.GetInt(RivalsKey, Rivals.Default), 0, Rivals.All.Length - 1);
@@ -148,16 +150,17 @@ namespace HoverRacer
             show = new ShowCamera(track);
             string key = Course.All[course].Key;
             TrackView.Build(track, mats, world, key);
-            NightLook.KeepSharp(world); // only the road exists so far
             if (key == "shibuya") TrackView.BuildGround(mats, world);
             yield return null;
-            if (key == "shibuya") CityView.Build(new CityPlan(track), mats, world);
+            HallView hall = null;
+            if (key == "shibuya") CityView.Build(track, new CityPlan(track), mats, world);
             else if (key == "sakura") new ForestView(track, mats, world);
-            else if (key == "warehouse") new HallView(track, mats, world);
+            else if (key == "warehouse") hall = new HallView(track, mats, world);
             else if (key == "satoyama") new VillageView(track, mats, world);
             else if (key == "undersea") new ReefView(track, mats, world);
             look = new NightLook(track, world, key);
             cam = look.camera;
+            CityBlur.Own.Clear();
             if (key == "sakura" || key == "undersea") // petals fall, bubbles rise
             {
                 bool sea = key == "undersea";
@@ -165,12 +168,19 @@ namespace HoverRacer
                 petals.cam = cam; petals.material = mats.Named(sea ? "Bubble" : "FallingPetal");
                 if (sea) { petals.drift = new Vector3(0.3f, 2.2f, 0.2f); petals.size = 0.55f; }
             }
+            if (hall != null)
+            {
+                look.Evening(hall);
+                var sky = world.gameObject.AddComponent<Backdrop>();
+                sky.cam = cam; sky.Sunset(mats, hall.SunYaw);
+            }
             if (key == "satoyama")
             {
                 var sky = world.gameObject.AddComponent<Backdrop>();
                 sky.cam = cam; sky.Build(mats);
             }
             room = new Showroom(track, mats, world);
+            staged = false;
             craft = null; ghost = null; dressed = null;
             Dress();
             yield return null;
@@ -184,8 +194,6 @@ namespace HoverRacer
             dressed = garage.Now;
             craft = new CraftView("Craft", track, mats, dressed, false, world);
             ghost = new CraftView("Ghost", track, mats, dressed, true, world);
-            NightLook.KeepSharp(craft.Root);
-            NightLook.KeepSharp(ghost.Root);
             ghost.SetVisible(false);
         }
 
@@ -224,7 +232,6 @@ namespace HoverRacer
                 Material paint = garage.Copy(garage.bodies[r.body], garage.bodies[r.body].colours[r.colour]);
                 paints.Add(paint);
                 var v = new CraftView(r.name, track, mats, garage.bodies[r.body], false, world, paint);
-                NightLook.KeepSharp(v.Root);
                 rivals.Add(v);
             }
         }
@@ -254,20 +261,33 @@ namespace HoverRacer
         public string CheckMode { get { return mode.ToString(); } }
         public Lesson CheckLesson { get { return lesson; } }
         public string CheckChoice { get { return Course.All[course].name + ", " + Rivals.All[level].name + ", " + Pace.All[pace].name; } }
-        public float CheckPadSide { get { return Lesson.NextPad(track, sim.state).x - sim.state.x; } }
+        /// Which way a learner steers for the next pad: along the road, and a little towards the pad. -1, 0 or 1.
+        public int CheckPadSteer
+        {
+            get
+            {
+                BoostPad p = Lesson.NextPad(track, sim.state);
+                float far = Mathf.Repeat(p.s - sim.state.s, track.Length);
+                float turn = Mathf.Clamp((p.x - sim.state.x) / Mathf.Max(60f, far * 0.5f), -0.3f, 0.3f) - sim.state.yaw;
+                return turn > 0.03f ? 1 : turn < -0.03f ? -1 : 0;
+            }
+        }
         /// For pictures: nothing drawn on top.
         public bool CheckBare;
+        public int CheckColours(int body) { return garage.bodies[body].colours.Length; }
+        public float CheckLength { get { return track.Length; } }
         public void CheckResume() { Resume(); }
 
         // ---- Moving between screens ----
 
         void Open(Mode next)
         {
-            bool stage = next == Mode.Cars;
-            if (stage != (mode == Mode.Cars)) { room.SetVisible(stage); look.Indoors(stage); CityBlur.Skip = true; }
+            bool race = mode == Mode.Race;
+            Stage(Staged(next));
             mode = next;
             pick = 0; idle = 0f;
-            if (stage) Dress();
+            if (next == Mode.Cars) Dress();
+            if (race && next == Mode.Paused) { tube.Warm(1f); sounds.TvWarm(); }
         }
 
         /// keep: stay together with the other players.
@@ -277,8 +297,10 @@ namespace HoverRacer
             CloseSecond();
             if (lan != null) lan.field = null;
             lesson = null;
-            sounds.Hush();
+            sounds.Hush(); sparks.Clear();
+            if (mode == Mode.Loading || mode == Mode.Race || mode == Mode.Paused) sounds.TvWarm();
             Open(Mode.Main);
+            tube.Warm(1f);
             fade = 1f;
             ClearRivals();
             Dress();
@@ -296,7 +318,8 @@ namespace HoverRacer
         /// Builds the course if needed, then starts.
         IEnumerator Go()
         {
-            room.SetVisible(false); look.Indoors(false);
+            yield return SwitchOff();
+            Stage(false);
             if (!SelfCheck.Wanted) { PlayerPrefs.SetInt(CourseKey, course); PlayerPrefs.SetInt(RivalsKey, level); PlayerPrefs.SetInt(PaceKey, pace); }
             if (built != course) yield return Build();
             BeginRace();
@@ -305,8 +328,9 @@ namespace HoverRacer
         /// The first drive: alone on Shibuya Crossing, no countdown and no lap records.
         IEnumerator Learn()
         {
+            yield return SwitchOff();
             versus = false; course = 0;
-            room.SetVisible(false); look.Indoors(false);
+            Stage(false);
             if (built != course) yield return Build();
             lesson = new Lesson(sim, track, sounds, Pace.All[0].rate);
             BeginRace();
@@ -327,7 +351,8 @@ namespace HoverRacer
         {
             Open(Mode.Race);
             Dress();
-            fade = 1f; raceClock = 0f;
+            fade = 0f; raceClock = 0f;
+            tube.Rise(); sounds.TvFade();
             CityBlur.Skip = true;
             music.Muffled = false;
             music.PlayRace(Course.All[course].Key);
@@ -337,6 +362,7 @@ namespace HoverRacer
 
         void Restart()
         {
+            sparks.Clear();
             sim.tow = 0f; sim.power = 1f;
             sim.Reset();
             laps = new LapRecorder(track.Length, lesson != null || party == Party.Split ? null : bests[course, pace]);
@@ -353,18 +379,21 @@ namespace HoverRacer
 
         void Results()
         {
-            mode = Mode.Results; pick = 0; idle = 0f;
+            Open(Mode.Results);
+            tube.Warm(1f); sounds.TvWarm();
+            sparks.Clear();
             music.Muffled = true;
             sounds.Nitro(false);
         }
 
         void Update()
         {
+            if (tube != null && sounds != null) tube.Tick(sounds);
             if (lan != null) Network();
             if (mode == Mode.Loading) return;
             float dt = Time.deltaTime;
             fps = Mathf.Lerp(fps, 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime), 0.05f);
-            fade = Mathf.MoveTowards(fade, 0f, Mathf.Min(Time.unscaledDeltaTime, 0.05f) * 1.1f);
+            fade = Mathf.MoveTowards(fade, 0f, Mathf.Min(Time.unscaledDeltaTime, 0.05f) * 1.8f);
 
             if (mode == Mode.Paused || mode == Mode.Settings && fromPause)
             {
@@ -379,9 +408,8 @@ namespace HoverRacer
                 Mode was = mode;
                 Menu();
                 if (mode != was) return;
-                if (mode == Mode.Cars) { room.Drive(cam, garage.Now, dt); return; }
-                Advance(dt, true); // the car keeps driving behind the menus
-                if (mode == Mode.Results) Draw(dt); else DrawTitle(dt);
+                if (mode == Mode.Results) Advance(dt, true); // the others drive on to the flag
+                if (staged) room.Drive(cam, garage, CheckBare ? 0f : dt);
                 return;
             }
 
@@ -403,7 +431,7 @@ namespace HoverRacer
             if (second != null) second.message -= dt;
             if (countdown > 0f)
             {
-                countdown = lan == null ? countdown - dt : lan.RaceTime < -50f ? Waiting : -lan.RaceTime;
+                countdown = lan == null ? tube.Awake ? countdown - dt : countdown : lan.RaceTime < -50f ? Waiting : -lan.RaceTime;
                 if (countdown <= 0f)
                 {
                     sounds.Go();
@@ -412,9 +440,65 @@ namespace HoverRacer
             }
             else Advance(dt, auto);
             sounds.Nitro(sim.state.burning || second != null && second.racer.sim.state.burning);
+            sounds.Drive(second == null ? sim.state.Speed : Mathf.Max(sim.state.Speed, second.racer.sim.state.Speed), input);
+            Passing();
+            sparks.Step(dt);
             Draw(dt);
             if (lesson != null) { lesson.Step(input, dt); if (lesson.Over) { EndLesson(); return; } }
             if (field != null && field.Player.finish > 0f && message <= 0f && (second == null || second.racer.finish > 0f && second.message <= 0f)) Results();
+        }
+
+        Sparks sparks;
+        readonly float[] gaps = new float[RaceField.Size], heard = new float[RaceField.Size];
+
+        /// Sparks and the sound of a hit, after each physics step.
+        void Strike(CraftState c, float knock, Racer who)
+        {
+            TrackFrame f = track.Sample(c.s);
+            float side = Mathf.Sign(c.x), limit = Track.HalfWidth - HoverSim.CraftHalfWidth;
+            bool touching = Mathf.Abs(c.x) >= limit - 0.01f;
+            Vector3 middle = f.pos + f.right * c.x + f.up * c.h;
+            if (touching && (c.wallHit > 3f || c.Speed > 30f && UnityEngine.Random.value < 0.2f)) // a hit, or a scrape along the wall
+            {
+                float strength = Mathf.Clamp01(c.wallHit / 30f);
+                bool hard = c.wallHit > 3f;
+                sparks.Burst(f, middle + f.right * (side * 1.8f) + f.forward * UnityEngine.Random.Range(-1.5f, 2f), f.right * -side, c.vForward, strength, hard);
+                if (hard) sounds.Hit(strength, false);
+            }
+            if (knock <= 1.5f || field == null) return;
+            Racer other = null;
+            float near = 64f;
+            foreach (Racer r in field.cars)
+            {
+                if (r == who) continue;
+                float along = Mathf.DeltaAngle(0f, (r.sim.state.s - c.s) / track.Length * 360f) / 360f * track.Length, across = r.sim.state.x - c.x;
+                if (along * along + across * across < near) { near = along * along + across * across; other = r; }
+            }
+            if (other == null) return;
+            CraftState o = other.sim.state;
+            TrackFrame g = track.Sample(o.s);
+            Vector3 to = g.pos + g.right * o.x + g.up * o.h - middle;
+            float force = Mathf.Clamp01(knock / 14f);
+            sparks.Burst(f, middle + to * 0.5f, -to.normalized, c.vForward, force, true);
+            sounds.Hit(force, true);
+        }
+
+        /// A whoosh when a rival goes by, or when the player goes by a rival.
+        void Passing()
+        {
+            if (field == null) return;
+            float mine = field.Player.Progress(track);
+            for (int i = 0; i < field.cars.Length; i++)
+            {
+                Racer r = field.cars[i];
+                if (r == field.Player) continue;
+                float gap = r.Progress(track) - mine, was = gaps[i], across = r.sim.state.x - sim.state.x;
+                gaps[i] = gap;
+                float faster = Mathf.Abs(r.sim.state.vForward - sim.state.vForward);
+                if (countdown > 0f || gap * was >= 0f || Mathf.Abs(gap - was) > 20f || Mathf.Abs(across) > 14f || faster < 3f || Time.time - heard[i] < 2f) continue;
+                heard[i] = Time.time; // two cars that keep swapping places make one sound, not ten
+                sounds.Pass(across / 8f, Mathf.Clamp01(faster / 25f));
+            }
         }
 
         /// Runs the physics for this frame.
@@ -441,6 +525,7 @@ namespace HoverRacer
                     sim.Step(input, PhysicsStep * Rate);
                 }
                 if (!racing) continue;
+                Strike(sim.state, field != null ? field.knock : 0f, field != null ? field.Player : null);
                 if (lesson != null) { chase.shake = Mathf.Max(chase.shake, Mathf.Clamp01(sim.state.wallHit / 30f)); continue; }
 
                 float lastBefore = laps.lastTime;
@@ -516,8 +601,8 @@ namespace HoverRacer
             if (Nickname.Typing) { if (Nickname.Work()) sounds.Accept(); return; }
             Vector2Int step = PlayerInput.MenuStep();
             bool accept = PlayerInput.AcceptPressed(), back = PlayerInput.BackPressed();
-            if (step != Vector2Int.zero) sounds.Move();
-            if (accept) sounds.Accept();
+            if (step.y != 0) sounds.Move(); else if (step.x != 0) sounds.Turn();
+            if (accept) sounds.Accept(); else if (back) sounds.Back();
 
             if (mode == Mode.Find) { FindMenu(step, accept, back); return; }
             if (mode == Mode.Courses)
@@ -544,7 +629,7 @@ namespace HoverRacer
             }
 
             string[] items = Items();
-            pick = (pick + step.y + items.Length) % items.Length;
+            pick = (pick + step.y + (mode == Mode.Results ? step.x : 0) + items.Length) % items.Length; // the results have their choices side by side
             if (mode == Mode.Settings && page == "Controls") { Controls(step, accept, back); return; }
             string now = items[pick];
             if (step.x != 0 && mode == Mode.Split && now == "Controls") Seats.Step(step.x);
@@ -577,7 +662,7 @@ namespace HoverRacer
                 case "Quit": Quit(); break;
                 case "Resume": Resume(); break;
                 case "Restart race": case "Restart lap": Resume(); Restart(); break;
-                case "Race again": BeginRace(); break;
+                case "Race again": StartCoroutine(Again()); break;
                 case "Choose a course": ShowTitle(true); Open(Mode.Courses); break;
                 case "Main menu": ShowTitle(); break;
             }
@@ -619,49 +704,6 @@ namespace HoverRacer
             sounds.Accept();
         }
 
-        void ControlScreen(float w, float h)
-        {
-            Side(w, h, 1f);
-            Heading("Controls");
-            float[] columns = { 480f, 740f, 1040f, 1320f };
-            Display.Text("Keyboard", columns[0], 178f, 28f, Display.Dim);
-            Display.Text("Controller", columns[2], 178f, 28f, Display.Dim);
-            int n = Keymap.Names.Length;
-            const float row = 66f;
-            for (int i = 0; i < n + 2; i++)
-            {
-                float y = 238f + i * row + (i >= n ? 14f : 0f);
-                bool on = i == pick;
-                Color c = on ? Display.Cyan : Display.White;
-                if (on) Display.Box(74f, y - 25f, 10f, 50f, Display.Cyan);
-                Display.Text(i < n ? Keymap.Names[i] : i == n ? "Reset controls" : "Back", 110f, y, 44f, c, 0, true);
-                for (int k = 0; k < Keymap.Slots && i < n; k++)
-                {
-                    bool here = on && k == slot;
-                    float x = columns[k], wide = k < 2 ? 236f : 256f;
-                    if (here) Display.Box(x - 22f, y - 29f, wide + 4f, 58f, Display.Cyan);
-                    Display.Box(x - 20f, y - 27f, wide, 54f, new Color(0.02f, 0.05f, 0.09f, here ? 1f : 0.7f));
-                    string label = here && listening ? (k < 2 ? "Press a key" : "Press a button") : Keymap.Label((Act)i, k);
-                    if (label == "") label = "--";
-                    Display.Text(label, x, y, 34f, here ? Display.Cyan : label == "--" ? Display.Dim : Display.White);
-                }
-            }
-            if (note != "") Display.Text(note, columns[0] - 20f, 238f + n * row + 14f, 32f, Display.Soft);
-            if (listening) Display.Keys("Esc", "Cancel");
-            else Display.Keys("UpDown", "Move", "LeftRight", "Column", "Enter", "Change", "Del", "Clear", "Esc", "Back");
-        }
-
-        void SettingsScreen(float w, float h)
-        {
-            if (page == "Controls") { ControlScreen(w, h); return; }
-            Side(w, h, 1f);
-            Heading(page);
-            List(110f, page == "Graphics" ? 150f : 200f, page == "Settings" || page == "Audio" ? 64f : page == "Video" ? 54f : 46f);
-            if (page == "Settings") Display.Keys("UpDown", "Move", "Enter", "Open", "Esc", "Back");
-            else if (page == "Video" && Options.Waiting) Display.Keys("Enter", "Use this display setting", "LeftRight", "Change", "Esc", "Back");
-            else Display.Keys("UpDown", "Move", "LeftRight", "Change", "Esc", "Back");
-        }
-
         static void Quit()
         {
 #if UNITY_EDITOR
@@ -672,13 +714,6 @@ namespace HoverRacer
         }
 
         // ---- The 3D picture ----
-
-        void DrawTitle(float dt)
-        {
-            float s, x, h, yaw;
-            PoseCraft(dt, out s, out x, out h, out yaw);
-            if (show.Drive(cam, s, x, h, dt)) CityBlur.Skip = true;
-        }
 
         /// Blends the last two physics steps so motion is smooth at any frame rate.
         void Between(CraftState a, CraftState b, out float s, out float x, out float h, out float yaw)
@@ -694,6 +729,7 @@ namespace HoverRacer
             CraftState b = sim.state;
             Between(before, b, out s, out x, out h, out yaw);
             craft.Pose(s, x, h, yaw, b.steer, input, b.boost, b.burning, dt);
+            CityBlur.Own[cam] = craft;
             look.Follow(s, x, h);
         }
 
@@ -727,240 +763,48 @@ namespace HoverRacer
             if (still.z == 0f) return;
             TrackFrame at = track.Sample(still.x); // a still camera beside the road
             cam.transform.position = at.pos + at.right * still.y + at.up * still.z;
-            cam.transform.rotation = Quaternion.LookRotation(at.forward + at.right * still.w - at.up * 0.08f, at.up);
+            cam.transform.rotation = Quaternion.LookRotation(at.forward + at.right * still.w + at.up * CheckLift, at.up);
             cam.fieldOfView = 60f; CityBlur.Skip = true;
         }
 
         /// For the self-check: metres along the lap, metres right, metres up, and how far to look to the right.
         Vector4 still;
-        public void CheckStill(float s, float x, float up, float right) { still = new Vector4(s, x, up, right); }
 
-        // ---- The flat picture on top ----
+        /// How far the still camera looks up.
+        public float CheckLift = -0.08f;
+        public string CheckSounds { get { return sounds.State; } }
 
-        static readonly Color Night = new Color(0.016f, 0.02f, 0.05f);
-        static Texture2D fromLeft, fromBottom;
-
-        void OnGUI()
+        /// A slow car close ahead, a little to the side. Returns how far ahead the closest one is after that.
+        public float CheckOvertake(bool start)
         {
-            if (still.z != 0f || CheckBare) return;
-            Display.Begin();
-            float w = Display.Width, h = Display.Height;
-            if (fromLeft == null) { fromLeft = Shadow(true); fromBottom = Shadow(false); }
-            switch (mode)
+            float near = 1e9f;
+            foreach (Racer r in field.cars)
             {
-                case Mode.Loading: LoadingScreen(w, h); return;
-                case Mode.Main: MainScreen(w, h); break;
-                case Mode.Welcome: WelcomeScreen(w, h); break;
-                case Mode.Multi: MultiScreen(w, h); break;
-                case Mode.Split: SplitScreen(w, h); break;
-                case Mode.Find: FindScreen(w, h); break;
-                case Mode.Lobby: LobbyScreen(w, h); break;
-                case Mode.Settings: SettingsScreen(w, h); break;
-                case Mode.Courses: CourseScreen(w, h); break;
-                case Mode.Cars: CarScreen(w, h); break;
-                case Mode.Race: Hud(w, h); break;
-                case Mode.Paused:
-                    Display.Box(0f, 0f, w, h, new Color(Night.r, Night.g, Night.b, 0.66f));
-                    Display.Text("Paused", 106f, 190f, 120f, Display.White, 0, true);
-                    List(110f, 340f, 64f);
-                    Display.Keys("UpDown", "Move", "Enter", "Select", "Esc", "Resume");
-                    break;
-                case Mode.Results: ResultScreen(w, h); break;
-            }
-            if (Options.Counter.at == 1) Display.Text(Mathf.RoundToInt(fps) + " fps", w - 40f, 40f, 24f, Display.White, 2);
-            if (fade > 0f) Display.Box(0f, 0f, w, h, new Color(0f, 0f, 0.01f, fade));
-        }
-
-        static void Side(float w, float h, float share = 0.62f) { Display.Picture(fromLeft, 0f, 0f, w * share, h); }
-
-        static void Heading(string s) { Display.Text(s, 110f, 88f, 40f, Display.Dim, 0, true); }
-
-        void Logo(float x, float y, float width)
-        {
-            if (logo != null) Display.Picture(logo, x, y, width, width * logo.height / logo.width);
-        }
-
-        void LoadingScreen(float w, float h)
-        {
-            Display.Box(0f, 0f, w, h, Night);
-            Logo(w * 0.5f - 400f, h * 0.5f - 300f, 800f);
-            Display.Text(built < 0 ? "Loading" : Course.All[course].name, w * 0.5f, h * 0.5f + 230f, 40f, Display.Dim, 1, true);
-        }
-
-        void MainScreen(float w, float h)
-        {
-            Side(w, h);
-            Logo(70f, 50f, 720f);
-            List(110f, 475f, 60f);
-            Display.Keys("Enter", "Select", "UpDown", "Move");
-        }
-
-        void WelcomeScreen(float w, float h)
-        {
-            Side(w, h);
-            Logo(70f, 50f, 720f);
-            Display.Text(graduated ? "You know the basics" : "First time here?", 110f, 610f, 44f, Display.Soft, 0, true);
-            List(110f, 670f, 60f);
-            Display.Keys("Enter", "Select", "UpDown", "Move");
-        }
-
-        /// The menu lines. The picked one is bigger and has a bright bar.
-        void List(float x, float y, float size)
-        {
-            string[] items = Items();
-            for (int i = 0; i < items.Length; i++)
-            {
-                bool on = i == pick;
-                float s = on ? size * 1.5f : size;
-                y += s * 0.56f;
-                if (on) Display.Box(x - 36f, y - s * 0.46f, 10f, s * 0.92f, Display.Cyan);
-                Color c = on ? Display.Cyan : new Color(1f, 1f, 1f, 0.82f);
-                Display.Text(items[i], x, y, s, c, 0, true);
-                string value = Setting(items[i]);
-                if (value != null) 
+                if (r == field.Player) continue;
+                if (start && r == field.cars[field.Player == field.cars[0] ? 1 : 0])
                 {
-                    Display.Text(value, x + 620f, y, size * 0.8f, c, 0, true);
-                    if (on) { Display.Arrow(x + 590f, y, 34f, 0f, c); Display.Arrow(x + 650f + Display.WidthOf(value, size * 0.8f), y, 34f, 180f, c); }
+                    CraftState c = sim.state;
+                    c.s = Mathf.Repeat(c.s + 90f, track.Length); c.x += c.x > 0f ? -6f : 6f; c.vForward *= 0.25f; c.vSide = 0f; c.boost = 0f; c.burning = false;
+                    r.sim.state = c; r.before = c;
                 }
-                y += s * 0.56f;
+                if (r != field.cars[field.Player == field.cars[0] ? 1 : 0]) continue;
+                near = Mathf.Repeat(r.sim.state.s - sim.state.s + track.Length * 0.5f, track.Length) - track.Length * 0.5f;
             }
+            return near;
         }
 
-        CourseMap MapOf(int n)
+        /// A made-up hit: against the nearest wall, or against the nearest car.
+        public void CheckStrike(bool wall)
         {
-            if (maps[n] == null) maps[n] = new CourseMap(Course.All[n].build());
-            return maps[n];
+            CraftState c = sim.state;
+            if (wall) { c.x = (c.x < 0f ? -1f : 1f) * (Track.HalfWidth - HoverSim.CraftHalfWidth); c.wallHit = 24f; sim.state = c; before = c; chase.Reset(c); }
+            else if (field != null) // a rival right beside the player
+                foreach (Racer r in field.cars)
+                    if (r != field.Player) { CraftState o = c; o.x += c.x > 0f ? -2.8f : 2.8f; r.sim.state = r.before = o; break; }
+            Strike(c, wall ? 0f : 12f, field != null ? field.Player : null);
         }
 
-        void CourseScreen(float w, float h)
-        {
-            Course c = Course.All[course];
-            CourseMap map = MapOf(course);
-            Display.Backdrop(Resources.Load<Texture2D>("UI/Courses/" + c.Key));
-            Side(w, h);
-            Display.Picture(fromBottom, 0f, h * 0.55f, w, h * 0.45f);
-            Heading(versus ? "Race: choose a course" : "Time trial: choose a course");
-            Display.Kanji(c.Key, 110f, 212f, 54f, new Color32(0xff, 0x5a, 0x9e, 255));
-            string[] name = c.name.Split(' ');
-            Display.Text(name[0], 106f, 318f, 128f, Display.White, 0, true);
-            if (name.Length > 1) Display.Text(name[1], 106f, 432f, 128f, Display.White, 0, true);
-            Display.Text(c.about, 110f, 530f, 34f, Display.White, 0, false, 560f);
-            float y = 655f;
-            Display.Text((map.length / 1000f).ToString("0.0") + " km", 110f, y, 54f, Display.White, 0, true);
-            Display.Text("Length", 110f, y + 44f, 26f, Display.Dim);
-            Display.Text(versus ? RaceField.Laps.ToString() : bests[course, pace] != null ? Dials.Clock(bests[course, pace].time) : "--", 330f, y, 54f, Display.White, 0, true);
-            Display.Text(versus ? "Laps" : "Your best lap", 330f, y + 44f, 26f, Display.Dim);
-            if (versus) { Display.Text(RaceField.Size.ToString(), 480f, y, 54f, Display.White, 0, true); Display.Text("Cars", 480f, y + 44f, 26f, Display.Dim); }
-
-            if (versus) Choice("Rivals", Rivals.All[level].name, level, Rivals.All.Length, 640f, 655f, pick == 1);
-            Choice("Speed", Pace.All[pace].name, pace, Pace.All.Length, versus ? 1000f : 640f, 655f, pick == (versus ? 2 : 1));
-
-            Display.Box(w - 480f, 80f, 390f, 390f, new Color(0.016f, 0.063f, 0.11f, 0.72f));
-            map.Draw(w - 470f, 90f, 370f, 1f);
-            for (int i = 0; i < Course.All.Length; i++)
-                Display.Card(Resources.Load<Texture2D>("UI/Courses/" + Course.All[i].Key), 128f + i * 330f, h - 288f, 300f, 170f, i == course);
-            Display.Keys("UpDown", versus ? "Course, rivals, speed" : "Course, speed", "LeftRight", "Change", "Enter", "Pick a car", "Esc", "Back");
-        }
-
-        /// One setting on the course screen: its name, the value with arrows, and a bar for each step.
-        static void Choice(string name, string value, int at, int of, float x, float y, bool on)
-        {
-            Color c = on ? Display.Cyan : Display.White;
-            Display.Box(x - 24f, y - 46f, 330f, 128f, new Color(0.016f, 0.063f, 0.11f, on ? 0.85f : 0.55f));
-            if (on) Display.Box(x - 24f, y - 46f, 8f, 128f, Display.Cyan);
-            Display.Text(value, x, y, 54f, c, 0, true);
-            if (on && at > 0) Display.Arrow(x + 236f, y, 34f, 0f, c);
-            if (on && at < of - 1) Display.Arrow(x + 276f, y, 34f, 180f, c);
-            Display.Text(name, x, y + 38f, 26f, Display.Dim);
-            for (int i = 0; i < of; i++) Display.Box(x + 100f + i * 48f, y + 34f, 42f, 8f, i <= at ? c : new Color(1f, 1f, 1f, 0.2f));
-        }
-
-        void CarScreen(float w, float h)
-        {
-            Side(w, h, 0.45f);
-            Display.Picture(fromBottom, 0f, h * 0.62f, w, h * 0.38f);
-            Heading(party == Party.Split ? "Player " + (chooser + 1) + ": choose a car" : "Choose a car");
-            float y = 170f;
-            for (int i = 0; i < garage.bodies.Length; i++)
-            {
-                CarBody b = garage.bodies[i];
-                bool on = i == garage.Body;
-                float s = on ? 110f : 54f;
-                y += s * 0.56f;
-                if (on) Display.Box(74f, y - 50f, 10f, 100f, Display.Cyan);
-                Display.Text(b.name, 110f, y, s, on ? Display.White : new Color(1f, 1f, 1f, 0.7f), 0, true);
-                Display.Kanji(b.id, 110f + Display.WidthOf(b.name, s) + (on ? 40f : 22f), y + s * 0.08f, on ? 44f : 28f, on ? (Color)new Color32(0xff, 0x5a, 0x9e, 255) : Display.Dim);
-                y += s * 0.56f;
-                if (on) { Display.Text(b.about, 112f, y + 22f, 30f, Display.Soft, 0, false, 620f); y += 84f; }
-                y += 8f;
-            }
-
-            CarColour c = garage.Paint;
-            int n = garage.Now.colours.Length;
-            float step = Mathf.Min(142f, (w - 230f) / n), cw = step - 14f;
-            Display.Text(c.name, 124f, h - 288f, 54f, Display.White, 0, true);
-            Display.Text((garage.Colour + 1) + " / " + n, w - 110f, h - 288f, 40f, Display.Dim, 2, true);
-            for (int i = 0; i < n; i++) Display.Card(garage.Picture(i), 124f + i * step, h - 236f, cw, 112f, i == garage.Colour);
-            Display.Keys("UpDown", "Car", "LeftRight", "Colour", "Enter", browsing || lan != null ? "Done" : party == Party.Split && chooser == 0 ? "Next player" : "Start race", "Esc", "Back");
-        }
-
-        void Hud(float w, float h)
-        {
-            if (second != null) { SplitHud(w, h); return; }
-            Tags(cam, field != null ? field.Player : null);
-            dials.Draw(sim.state, input, lesson != null ? null : laps, MapOf(course), track.Length, field, tuning, Pace.All[Speed].rate, field != null ? field.Player : null);
-            if (lesson != null) { lesson.Draw(w); return; }
-            if (countdown > 50f) { Display.Lit("Waiting for the others", w * 0.5f, h * 0.36f, 90f, Display.White); return; }
-            if (countdown > 0f) Display.Lit(Mathf.CeilToInt(countdown).ToString(), w * 0.5f, h * 0.36f, 220f, Display.White);
-            else if (message > 0f) Display.Lit(messageText, w * 0.5f, h * 0.24f, 110f, new Color(1f, 1f, 1f, Mathf.Clamp01(message * 2f)));
-        }
-
-        void ResultScreen(float w, float h)
-        {
-            Display.Box(0f, 0f, w, h, new Color(Night.r, Night.g, Night.b, 0.6f));
-            if (field == null) return;
-            Racer me = field.Player;
-            bool mixed = field.people.Count > 1;
-            if (second != null && field.people[1].place < me.place) me = field.people[1]; // the better one of the two
-            Heading(Course.All[course].name + ", " + Rivals.All[level].name + " rivals, " + Pace.All[pace].name + " speed");
-            if (second != null) Display.Text(me.name, 112f, 134f, 44f, Display.Soft, 0, true);
-            Display.Text(Place(me.place), 106f, 250f, 230f, me.place <= 3 ? Display.Cyan : Display.White, 0, true);
-            Display.Text("Time", 112f, 390f, 28f, Display.Dim);
-            Display.Text(me.finish > 0f ? Dials.Clock(me.finish) : "--", 112f, 432f, 54f, Display.White, 0, true);
-            Display.Text("Best lap", 372f, 390f, 28f, Display.Dim);
-            Display.Text(me.bestLap > 0f ? Dials.Clock(me.bestLap) : "--", 372f, 432f, 54f, Display.White, 0, true);
-            List(110f, 560f, 60f);
-
-            float x = w - 1010f, top = 110f, row = 69f;
-            for (int i = 0; i < field.order.Count; i++)
-            {
-                Racer r = field.order[i];
-                float y = top + i * row + row * 0.5f;
-                bool us = mixed && second != null ? r.seat >= 0 : r == me;
-                Display.Box(x, y - row * 0.5f + 3f, 900f, row - 6f, us ? new Color(0.25f, 0.88f, 1f, 0.26f) : new Color(1f, 1f, 1f, 0.07f));
-                if (us) Display.Box(x, y - row * 0.5f + 3f, 8f, row - 6f, Display.Cyan);
-                Display.Text((i + 1).ToString(), x + 64f, y, 42f, us ? Display.Cyan : Display.White, 1, true);
-                CarBody b = garage.bodies[r.body];
-                Display.Text(r.name, x + 120f, y, 38f, r.seat >= 0 && mixed ? Display.Cyan : Display.White);
-                Display.Text(b.name, x + 360f, y, 28f, Display.Dim);
-                string time = r.finish <= 0f ? "On track" : i == 0 ? Dials.Clock(r.finish) : "+" + (r.finish - field.order[0].finish).ToString("0.00");
-                Display.Text(time, x + 870f, y, 38f, r.finish > 0f ? Display.White : Display.Dim, 2);
-            }
-            if (lan != null && !lan.Hosting) Display.Text("The host opens the lobby again", 112f, 700f, 30f, Display.Dim);
-            Display.Keys("UpDown", "Move", "Enter", "Select");
-        }
-
-        static Texture2D Shadow(bool left)
-        {
-            var t = new Texture2D(left ? 64 : 1, left ? 1 : 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int i = 0; i < 64; i++)
-            {
-                float u = 1f - i / 63f;
-                t.SetPixel(left ? i : 0, left ? 0 : i, new Color(Night.r, Night.g, Night.b, 0.94f * u * u * (3f - 2f * u)));
-            }
-            t.Apply();
-            return t;
-        }
+        public void CheckStill(float s, float x, float up, float right) { still = new Vector4(s, x, up, right); }
 
         // ---- Ghosts ----
 

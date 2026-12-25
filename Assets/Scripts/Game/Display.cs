@@ -31,6 +31,19 @@ namespace HoverRacer
             arrow = Resources.Load<Texture2D>("UI/Brake");
         }
 
+        /// The matrix of the part or page that is drawn now.
+        public static Matrix4x4 Layout { get { return screen; } }
+        /// Where the menu page is on the screen: x, y, width and height, 0 to 1.
+        public static Rect PagePart { get { float s = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f), w = 1920f * s / Screen.width, h = 1080f * s / Screen.height; return new Rect(0.5f - w * 0.5f, 0.5f - h * 0.5f, w, h); } }
+
+        /// The menus always have 1920 x 1080, in the middle of the screen.
+        public static void Page()
+        {
+            float s = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f);
+            screen = GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - 1920f * s) * 0.5f, (Screen.height - 1080f * s) * 0.5f, 0f), Quaternion.identity, new Vector3(s, s, 1f));
+            Width = 1920f; Height = 1080f;
+        }
+
         /// From here everything is drawn into a part of the screen: 0..1 from the top, and how big. Whole() ends it.
         public static void Part(float top, float share, float size)
         {
@@ -160,60 +173,6 @@ namespace HoverRacer
 
         public static void Dot(float x, float y, float r, Color c) { Ring(x, y, r * 0.5f, r, 0f, 360f, c); }
 
-        /// A slanted picture card. The picked one has a bright edge.
-        public static void Card(Texture t, float x, float y, float w, float h, bool on)
-        {
-            const float lean = 0.176f;
-            Matrix4x4 skew = Matrix4x4.identity;
-            skew.m01 = -lean;
-            GUI.matrix = screen * Matrix4x4.Translate(new Vector3(x + w * 0.5f, y + h * 0.5f, 0f)) * skew;
-            if (on) { Box(-w * 0.5f - 12f, -h * 0.5f - 12f, w + 24f, h + 24f, new Color(0.25f, 0.88f, 1f, 0.18f)); Box(-w * 0.5f - 5f, -h * 0.5f - 5f, w + 10f, h + 10f, Cyan); }
-            if (t != null)
-            {
-                // The picture itself stays upright: each thin strip is moved back
-                Color old = GUI.color;
-                GUI.color = on ? Color.white : new Color(0.72f, 0.72f, 0.72f);
-                int n = Mathf.CeilToInt(h / 4f);
-                float shape = w / h * t.height / t.width; // share of the picture that fits
-                float uw = Mathf.Min(1f, shape), vh = Mathf.Min(1f, 1f / shape), zoom = 0.88f;
-                uw *= zoom; vh *= zoom;
-                for (int i = 0; i < n; i++)
-                {
-                    float a = (float)i / n, mid = (a + 0.5f / n - 0.5f) * h;
-                    GUI.DrawTextureWithTexCoords(new Rect(-w * 0.5f, (a - 0.5f) * h, w, h / n + 0.4f), t, new Rect(0.5f - uw * 0.5f - lean * mid * uw / w, 0.5f + vh * (0.5f - a - 1f / n), uw, vh / n));
-                }
-                GUI.color = old;
-            }
-            GUI.matrix = screen;
-        }
-
-        /// One key cap. x is its left edge.
-        public static void Cap(string s, float x, float y, float size)
-        {
-            float w = CapWidth(s, size), h = size * 1.6f;
-            Box(x, y - h * 0.5f, w, h, new Color(1f, 1f, 1f, 0.8f));
-            Box(x + 2f, y - h * 0.5f + 2f, w - 4f, h - 4f, new Color(0.03f, 0.04f, 0.06f, 0.96f));
-            Text(s, x + w * 0.5f, y, size, White, 1);
-        }
-
-        public static float CapWidth(string s, float size) { return Mathf.Max(size * 1.6f, WidthOf(s, size) + size); }
-
-        /// The row of key hints at the bottom of every menu: key, meaning, key, meaning ...
-        public static void Keys(params string[] p)
-        {
-            float x = 110f, y = Height - 53f;
-            for (int i = 0; i + 1 < p.Length; i += 2)
-            {
-                bool upDown = p[i] == "UpDown", sides = p[i] == "LeftRight";
-                float w = upDown || sides ? 70f : WidthOf(p[i], 22f) + 24f;
-                Box(x, y - 18f, w, 36f, new Color(1f, 1f, 1f, 0.7f));
-                Box(x + 2f, y - 16f, w - 4f, 32f, new Color(0.03f, 0.04f, 0.06f, 0.94f));
-                if (upDown || sides) { Arrow(x + 22f, y, 24f, upDown ? 90f : 0f, White); Arrow(x + 48f, y, 24f, upDown ? 270f : 180f, White); }
-                else Text(p[i], x + w * 0.5f, y, 22f, White, 1);
-                Text(p[i + 1], x + w + 12f, y, 24f, White);
-                x += w + 12f + WidthOf(p[i + 1], 24f) + 34f;
-            }
-        }
     }
 
     /// The shape of a lap, drawn once: used on the course screen and as the map in the race.
@@ -270,7 +229,7 @@ namespace HoverRacer
         {
             Display.Picture(picture, x, y, size, size, alpha);
             Vector2 a = At(track.Sample(0f).pos) * size;
-            Display.Dot(x + a.x, y + a.y, size * 0.042f, Display.Pink);
+            Display.Dot(x + a.x, y + a.y, size * 0.042f, Tape.Light[0]);
             if (s < 0f) return;
             if (field != null)
                 foreach (Racer r in field.cars)
@@ -278,89 +237,70 @@ namespace HoverRacer
                     if (r == me) continue;
                     Vector2 q = At(track.Sample(r.sim.state.s).pos) * size;
                     Display.Dot(x + q.x, y + q.y, size * 0.046f, new Color(0f, 0f, 0f, 0.8f));
-                    Display.Dot(x + q.x, y + q.y, size * 0.034f, r.seat >= 0 ? Display.Pink : (Color)new Color32(0xff, 0xb0, 0x2e, 255));
+                    Display.Dot(x + q.x, y + q.y, size * 0.034f, r.seat >= 0 ? Tape.Light[3] : Tape.Cream);
                 }
             Vector2 b = At(track.Sample(s).pos) * size;
             Display.Dot(x + b.x, y + b.y, size * 0.062f, new Color(0f, 0.05f, 0.08f, 0.7f));
-            Display.Dot(x + b.x, y + b.y, size * 0.048f, Display.Cyan);
+            Display.Dot(x + b.x, y + b.y, size * 0.048f, Tape.Light[2]);
         }
     }
 
-    /// The race display: dials at the bottom right, map and place at the bottom left.
+    /// The race display. Everything stays at the edges: place on the left, speed on the right with stripes that run off the screen.
     public class Dials
     {
-        readonly Texture2D faces, fast, tank, brake;
-        float shown, level;
+        float shown, level, push, news;
+        int last = -1;
 
-        public Dials()
+        public void Draw(CraftState c, CraftInput input, LapRecorder laps, CourseMap map, float trackLength, RaceField field, float rate, Racer me = null)
         {
-            faces = Resources.Load<Texture2D>("UI/Dials");
-            fast = Resources.Load<Texture2D>("UI/NeedleSpeed");
-            tank = Resources.Load<Texture2D>("UI/NeedleNitro");
-            brake = Resources.Load<Texture2D>("UI/Brake");
-        }
+            float w = Display.Width, h = Display.Height, dt = Time.deltaTime;
+            shown = Mathf.Lerp(shown, c.Speed * rate * 3.6f, 1f - Mathf.Exp(-14f * dt));
+            level = Mathf.Lerp(level, c.nitro, 1f - Mathf.Exp(-14f * dt));
+            push = Mathf.MoveTowards(push, c.burning ? 1f : 0f, dt * 5f);
 
-        public void Draw(CraftState c, CraftInput input, LapRecorder laps, CourseMap map, float trackLength, RaceField field, CraftTuning tuning, float rate, Racer me = null)
-        {
-            float X = Display.Width - 596f, Y = Display.Height - 468f;
-            if (Event.current.type == EventType.Repaint)
+            // Speed: the number never comes nearer to the middle than the last quarter of the screen
+            float x = w - 474f, y = h - 168f;
+            float at = x + Mathf.Max(Tape.Show(Mathf.RoundToInt(shown).ToString(), x, y, 84f, Tape.Cream, 0, 330f), 60f) + 26f;
+            float fast = Mathf.Clamp01(shown / 700f) * 1.06f;
+            for (int i = 0; i < 5; i++)
             {
-                shown = Mathf.Lerp(shown, c.Speed * rate * 3.6f, 1f - Mathf.Exp(-14f * Time.deltaTime));
-                level = Mathf.Lerp(level, c.nitro, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                float share = Mathf.Min(1f, fast * new[] { 0.9f, 1f, 0.96f, 0.84f, 0.7f }[i]), from = at - i * 6f;
+                share = Mathf.Lerp(share, 1f, push);
+                float flutter = push * 0.10f * Mathf.Sin(Time.time * (31f + i * 7f));
+                Tape.Trail(from, y + 1f + i * 17f, (w + 10f - from) * share, 13f, Tape.Fade(Tape.Light[i], 0.9f + flutter), 0.85f * push);
             }
-            Display.Picture(faces, X, Y, 560f, 440f);
-
-            // speed
-            float cx = X + 396f, cy = Y + 276f;
-            Display.Turned(fast, cx, cy, 20f, 320f, -120f + 240f * Mathf.Clamp(shown, 0f, 710f) / 700f, Color.white);
-            Display.Lit(Mathf.RoundToInt(c.Speed * rate * 3.6f).ToString(), cx, cy - 6f, 72f, Display.White);
-            for (int side = -1; side <= 1; side += 2)
+            Tape.Text("KM/H", w - 256f, h - 58f, 17f, Tape.Cream);
+            for (int i = 0; i < 6; i++) // nitro
             {
-                float on = side < 0 ? input.brakeLeft : input.brakeRight;
-                Color amber = new Color(1f, 0.69f, 0.18f, 1f);
-                if (on > 0.05f) Display.Dot(cx + side * 54f, cy + 114f, 26f, new Color(amber.r, amber.g, amber.b, 0.22f * on));
-                Display.Turned(brake, cx + side * 54f, cy + 114f, 40f, 40f, 0f, on > 0.05f ? amber : new Color(1f, 1f, 1f, 0.3f), side > 0);
+                float full = Mathf.Clamp01(level * 6f - i);
+                Color fuel = c.burning ? Tape.Light[1] : c.nitro >= 0.1f ? Tape.Light[2] : Tape.Cream;
+                Tape.Block(w - 470f + i * 34f, h - 56f, 30f, 11f, Tape.Fade(Tape.Cream, 0.24f));
+                if (full > 0.02f) Tape.Block(w - 470f + i * 34f, h - 56f, 4f + 26f * full, 11f, fuel);
+            }
+            for (int side = 0; side < 2; side++) // airbrakes, only while they are out
+            {
+                float on = side == 0 ? input.brakeLeft : input.brakeRight, cx = side == 0 ? w - 450f : w - 110f;
+                if (on <= 0.05f) continue;
+                Tape.Chevron(cx, h - 234f, 30f, 44f, Tape.Fade(Tape.Light[2], side == 0 ? 1f : 0.5f), side == 1);
+                Tape.Chevron(cx + 24f, h - 234f, 30f, 44f, Tape.Fade(Tape.Light[2], side == 0 ? 0.5f : 1f), side == 1);
             }
 
-            // nitro
-            cx = X + 122f; cy = Y + 336f;
-            float end = -120f + 240f * level;
-            Color fuel = c.burning ? Display.Pink : c.nitro >= 0.1f ? Display.Cyan : new Color32(0xaa, 0xb3, 0xc2, 255);
-            Display.Ring(cx, cy, 80f, 9f, -120f, 120f, new Color(1f, 1f, 1f, 0.22f));
-            if (c.burning) Display.Ring(cx, cy, 80f, 10f, -120f, end, new Color(fuel.r, fuel.g, fuel.b, 0.5f), 9f);
-            Display.Ring(cx, cy, 80f, 9f, -120f, end, fuel);
-            Display.Turned(tank, cx, cy, 40f, 188f, end, Color.white);
-
-            if (laps != null) TopBar(c, laps, map, trackLength, field, me);
-
-            map.Draw(52f, Display.Height - 298f, 250f, 0.9f, c.s, field, me);
+            map.Draw(w - 262f, 36f, 220f, 0.95f, c.s, field, me);
+            if (laps != null) TopLines(c, laps, map, trackLength, field, me, dt);
             if (field == null) return;
-            string place = me.place.ToString();
-            float left = 60f, line = Display.Height - 372f;
-            Display.Text(place, left + 3f, line + 4f, 150f, new Color(0f, 0f, 0f, 0.6f), 0, true);
-            Display.Text(place, left, line, 150f, Display.White, 0, true);
-            left += Display.WidthOf(place, 150f) + 18f;
-            Display.Text("/ " + RaceField.Size, left + 2f, line + 29f, 54f, new Color(0f, 0f, 0f, 0.6f), 0, true);
-            Display.Text("/ " + RaceField.Size, left, line + 27f, 54f, Display.Soft, 0, true);
+            for (int i = 0; i < 5; i++) Tape.Box(10f, h - 168f + i * 20f, 126f, 15f, Tape.Light[i]);
+            float wide = Tape.Show(me.place.ToString(), 156f, h - 172f, 100f, Tape.Cream);
+            Tape.Show("/" + RaceField.Size, 156f + wide + 12f, h - 112f, 40f, Tape.Cream);
         }
 
-        /// Lap, time and gap in one slanted bar at the top, with a line below that fills up as the lap goes by.
-        static void TopBar(CraftState c, LapRecorder laps, CourseMap map, float trackLength, RaceField field, Racer me)
+        /// Time and lap in the middle of the top. The gap comes up below them for a moment when there is news.
+        void TopLines(CraftState c, LapRecorder laps, CourseMap map, float trackLength, RaceField field, Racer me, float dt)
         {
-            const float wide = 660f, high = 84f, top = 26f;
-            float mid = Display.Width * 0.5f, line = top + high * 0.5f;
-            Display.Slant(mid - wide * 0.5f, top, wide, high, new Color(0.016f, 0.02f, 0.05f, 0.5f));
-            Display.Slant(mid - 142f, top, 284f, high, new Color(0.016f, 0.02f, 0.05f, 0.35f));
+            float mid = Display.Width * 0.5f;
+            Tape.Show(Clock(laps.lapTime), mid, 44f, 42f, Tape.Cream, 1);
+            Tape.Text(field != null ? "LAP " + (Mathf.Clamp(c.lap, 0, RaceField.Laps - 1) + 1) + "/" + RaceField.Laps : "LAP " + Mathf.Max(1, c.lap + 1), mid, 102f, 20f, Tape.Cream, 1);
 
-            int all = field != null ? RaceField.Laps : 1, now = field != null ? Mathf.Clamp(c.lap, 0, all - 1) : 0;
-            Display.Text("Lap", mid - 296f, line, 28f, Display.Dim, 0, true);
-            string lap = field != null ? (now + 1).ToString() : Mathf.Max(1, c.lap + 1).ToString();
-            Display.Text(lap, mid - 244f, line - 2f, 60f, Display.White, 0, true);
-            if (field != null) Display.Text("/ " + all, mid - 240f + Display.WidthOf(lap, 60f) + 8f, line + 6f, 32f, Display.Dim, 0, true);
-            Display.Text(Clock(laps.lapTime), mid, line - 2f, 72f, Display.White, 1, true);
-
-            Color good = new Color32(0x66, 0xff, 0xa0, 255), bad = new Color32(0xff, 0x9a, 0x90, 255);
-            string gapText = "";
+            string gap = "";
             bool ahead = true;
             if (field != null)
             {
@@ -368,26 +308,24 @@ namespace HoverRacer
                 Racer other = field.order[me.place == 1 ? 1 : me.place - 2];
                 float seconds = Mathf.Abs(other.Progress(map.Course) - me.Progress(map.Course)) / Mathf.Max(40f, c.Speed);
                 ahead = me.place == 1;
-                gapText = (ahead ? "+" : "-") + seconds.ToString("0.0") + " s";
+                gap = (ahead ? "+" : "-") + seconds.ToString("0.0");
             }
             else if (laps.Running && laps.best != null)
             {
-                float gap = laps.lapTime - laps.best.TimeAt(c.s);
-                ahead = gap <= 0f;
-                gapText = gap.ToString("+0.00;-0.00");
+                float d = laps.lapTime - laps.best.TimeAt(c.s);
+                ahead = d <= 0f;
+                gap = d.ToString("+0.00;-0.00");
             }
-            bool best = laps.best != null;
-            Display.Text(gapText, mid + 300f, best ? line - 15f : line, 42f, ahead ? good : bad, 2, true);
-            if (best) Display.Text("Best " + Clock(laps.best.time), mid + 292f, line + 24f, 24f, Display.Dim, 2, true);
-
-            const float gapWide = 8f;
-            float part = (wide - gapWide * (all - 1)) / all, y = top + high + 7f, left = mid - wide * 0.5f - 8f;
-            for (int i = 0; i < all; i++)
+            int now = c.lap * 300 + (int)(c.s / trackLength * 3f) * 100 + (field != null ? me.place : 0);
+            if (now != last) { last = now; news = laps.Running ? 3f : 0f; }
+            news -= dt;
+            if (news > 0f && gap != "")
             {
-                float x = left + i * (part + gapWide), done = i < now ? 1f : i > now || !laps.Running ? 0f : Mathf.Clamp01(c.s / trackLength);
-                Display.Slant(x, y, part, 8f, new Color(1f, 1f, 1f, 0.28f));
-                if (done > 0f) Display.Slant(x, y, part * done, 8f, i == now ? Display.Cyan : Display.White);
+                float a = Mathf.Clamp01(news * 4f) * Mathf.Clamp01((3f - news) * 8f);
+                Tape.Box(mid - 76f, 138f, 152f, 38f, Tape.Fade(ahead ? Tape.Light[3] : Tape.Light[0], a), 6f);
+                Tape.Show(gap, mid, 146f, 22f, new Color(0.05f, 0.02f, 0.03f, a), 1, 130f);
             }
+            else if (field == null && laps.best != null) Tape.Text("BEST " + Clock(laps.best.time), mid, 142f, 15f, Tape.Cream, 1);
         }
 
         public static string Clock(float t)

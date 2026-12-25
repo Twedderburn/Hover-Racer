@@ -4,15 +4,17 @@ using UnityEngine;
 namespace HoverRacer
 {
     /// Satoyama Road: rice terraces, farmhouses, power lines and cedar hills, with Mount Fuji in the evening sun.
-    public class VillageView : Land
+    public partial class VillageView : Land
     {
         const float Step = 2.4f;   // height of one terrace
         const int Field = 6;       // squares between two paths
 
         public VillageView(Track track, Mats mats, Transform parent) : base(track, mats, parent, "Village", 460f)
         {
+            FindPlaces();
             Shape();
             Ground();
+            BuildPlaces();
             Paths();
             Houses();
             Poles();
@@ -22,7 +24,7 @@ namespace HoverRacer
             Finish();
         }
 
-        protected override float Height(float road, float far, float x, float z)
+        float Fields(float road, float far, float x, float z)
         {
             float d = Mathf.Min(far, 420f);
             if (d < 46f) return road;
@@ -37,6 +39,7 @@ namespace HoverRacer
         {
             if (j < 1 || k < 1 || j >= nx - 1 || k >= nz - 1) return false;
             int a = k * nx + j;
+            if (Special(j, k)) return false;
             if (near[a] < 56f || near[a] > 196f || near[a + 1] < 56f || near[a + nx] < 56f || near[a + nx + 1] < 56f) return false;
             float y = ground[a];
             return Mathf.Abs(ground[a + 1] - y) < 0.05f && Mathf.Abs(ground[a + nx] - y) < 0.05f && Mathf.Abs(ground[a + nx + 1] - y) < 0.05f;
@@ -44,6 +47,7 @@ namespace HoverRacer
 
         protected override string Cover(int j, int k)
         {
+            if (InSun(arc[k * nx + j]) && near[k * nx + j] < 200f) return "FieldSun";
             if (!IsField(j, k)) return "Meadow";
             // Whole fields are planted or still under water
             return Mathf.PerlinNoise(j / Field * 0.73f + 0.31f, k / Field * 0.77f + 0.17f) > 0.56f ? "PaddyWater" : "PaddyRice";
@@ -85,7 +89,7 @@ namespace HoverRacer
                     if (random.NextDouble() < 0.35) continue;
                     TrackFrame f = track.Sample(s + Rnd(0f, 40f));
                     Vector3 p = f.pos + Flat(f.right) * (side * Rnd(66f, 128f));
-                    if (Read(near, p) < 62f) continue;
+                    if (Read(near, p) < 62f || Booked(p, 16f) || InSun(ArcAt(p)) || InVillage(ArcAt(p))) continue;
                     // The house stands on the lowest corner of its plot, on a stone base
                     float low = 1e9f, high = -1e9f;
                     for (int i = 0; i < 9; i++) { float y = Read(ground, p + new Vector3(i % 3 - 1, 0f, i / 3 - 1) * 11f); low = Mathf.Min(low, y); high = Mathf.Max(high, y); }
@@ -151,7 +155,7 @@ namespace HoverRacer
                     double chance = d > 215f ? 0.36 : d > 185f ? 0.2 : grove > 0.70f ? 0.42 : 0.0;
                     if (random.NextDouble() > chance) continue;
                     Vector3 p = OnGround(new Vector3(x0 + (j + Rnd(-0.4f, 0.4f)) * Cell, 0f, z0 + (k + Rnd(-0.4f, 0.4f)) * Cell)) + Vector3.down * 0.8f;
-                    if (ByHouse(p, 20f)) continue;
+                    if (ByHouse(p, 20f) || Booked(p, 9f) || InSun(ArcAt(p)) && d < 215f || InVillage(ArcAt(p)) && d < 150f) continue;
                     if (d < 80f) Solid(p, 4f);
                     int key = (k / 32) * 1000 + j / 32;
                     Soup b;
@@ -173,7 +177,7 @@ namespace HoverRacer
                     {
                         TrackFrame f = track.Sample(s);
                         Vector3 p = f.pos + Flat(f.right) * (side * Rnd(37f, 46f));
-                        if (Read(near, p) < 35.5f) continue;
+                        if (Read(near, p) < 35.5f || InSun(ArcAt(p))) continue;
                         float w = Rnd(7f, 12f);
                         b.Stand(OnGround(p) + Vector3.down * 0.4f, (Flat(f.forward) + Flat(f.right) * Rnd(-0.45f, 0.45f)).normalized, w, w * Rnd(0.22f, 0.32f));
                     }
@@ -208,6 +212,27 @@ namespace HoverRacer
             Vector3 mid = Quaternion.Euler(0f, 14f, 0f) * Vector3.forward * 2450f, side = Quaternion.Euler(0f, 14f, 0f) * Vector3.right * 1250f;
             Add("Mount Fuji", new List<Vector3> { mid - side + Vector3.down * 130f, mid - side + Vector3.up * 780f, mid + side + Vector3.up * 780f, mid + side + Vector3.down * 130f },
                 new List<Vector2> { Vector2.zero, Vector2.up, Vector2.one, Vector2.right }, new List<int> { 0, 1, 2, 0, 2, 3 }, mats.Named("SkyFuji"));
+        }
+
+        /// The evening sky of Warehouse Nine: one picture all round, from just under the horizon to straight overhead, with the sun in its middle.
+        public void Sunset(Mats mats, float sunYaw)
+        {
+            holder = new GameObject("Backdrop").transform;
+            holder.SetParent(transform, false);
+            const int Sides = 72, Rows = 24;
+            const float Radius = 2600f, Low = -8f;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            for (int k = 0; k <= Rows; k++)
+                for (int i = 0; i <= Sides; i++)
+                {
+                    float up = Mathf.Lerp(Low, 90f, k / (float)Rows), round = sunYaw - 180f + 360f * i / Sides;
+                    v.Add(Quaternion.Euler(-up, round, 0f) * Vector3.forward * Radius);
+                    uv.Add(new Vector2(i / (float)Sides, k / (float)Rows));
+                    if (k == Rows || i == Sides) continue;
+                    int q = k * (Sides + 1) + i, r = q + Sides + 1;
+                    t.Add(q); t.Add(r); t.Add(r + 1); t.Add(q); t.Add(r + 1); t.Add(q + 1);
+                }
+            Add("Sunset", v, uv, t, mats.Named("SkySunset"));
         }
 
         void Add(string name, List<Vector3> v, List<Vector2> uv, List<int> t, Material m)

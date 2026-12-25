@@ -26,6 +26,7 @@ namespace HoverRacer
         public static readonly Option Limit = new Option("Frame rate limit", 0, "None", "30", "60", "90", "120", "144");
         public static readonly Option Brightness = new Option("Brightness", 5, "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
         public static readonly Option View = new Option("Field of view", 1, "Narrow", "Normal", "Wide", "Very wide");
+        public static readonly Option Crt = new Option("CRT filter", 1, "Off", "On");
         public static readonly Option Counter = new Option("Frame rate counter", 0, "Off", "On");
 
         // Graphics
@@ -40,7 +41,7 @@ namespace HoverRacer
         public static readonly Option Rim = new Option("Rim light", 1, "Off", "On");
         public static readonly Option Textures = new Option("Textures", 2, "Low", "Medium", "High");
 
-        public static readonly Option[] Video = { Screens, Size, Sync, Limit, Brightness, View, Counter };
+        public static readonly Option[] Video = { Screens, Size, Sync, Limit, Brightness, View, Crt, Counter };
         public static readonly Option[] Graphics = { Rays, Shadows, Corners, Fog, Bloom, Blur, Edges, Scatter, Rim, Textures };
 
         // The values of Graphics, in the same order. High is the normal look.

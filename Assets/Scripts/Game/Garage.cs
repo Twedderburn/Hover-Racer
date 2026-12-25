@@ -15,6 +15,7 @@ namespace HoverRacer
     public class CarBody
     {
         public string id, name, kanji, about;
+        public string skins; // folder of the painted skins, if it is not Skins
         public float jetX, jetY, jetZ, jetSize, flapX, flapY, flapZ;
         public CarColour[] colours;
     }
@@ -32,6 +33,12 @@ namespace HoverRacer
         readonly Shader mix;
         RenderTexture baseMap, maskMap;
 
+        // The car selection screen has finer models of the same cars (Resources/Car/Show, in the same order)
+        readonly CarBody[] fine;
+        Material finePaint;
+        RenderTexture fineBase, fineMask;
+        string fineId;
+
         public int Body { get; private set; }
         public int Colour { get; private set; }
         public CarBody Now { get { return bodies[Body]; } }
@@ -42,6 +49,9 @@ namespace HoverRacer
             this.car = car;
             mix = Resources.Load<Shader>("Shaders/PaintMix");
             bodies = JsonUtility.FromJson<File>(Resources.Load<TextAsset>("Car/bodies").text).bodies;
+            var show = Resources.Load<TextAsset>("Car/Show/bodies");
+            fine = show != null ? JsonUtility.FromJson<File>(show.text).bodies : bodies;
+            for (int i = 0; i < fine.Length; i++) fine[i].colours = bodies[i].colours;
             PickBody(PlayerPrefs.GetInt(BodyKey, 0));
         }
 
@@ -59,6 +69,35 @@ namespace HoverRacer
             Colour = (n % count + count) % count;
             if (!SelfCheck.Wanted) PlayerPrefs.SetInt(ColourKey + Now.id, Colour);
             Coat(car, Now, Paint, ref baseMap, ref maskMap, 2048);
+        }
+
+        /// The chosen car for the selection screen, and its paint. The paint is always the same material.
+        public CarBody Fine { get { return fine[Body]; } }
+        public Material FinePaint()
+        {
+            if (finePaint == null)
+            {
+                finePaint = new Material(car);
+                foreach (string s in new[] { "_DetailAlbedoScale", "_DetailNormalScale", "_DetailSmoothnessScale" }) finePaint.SetFloat(s, 0f); // the grain would break up the reflections
+                finePaint.SetColor("_EmissiveColor", Color.white * 130f); // the lamps are seen from close by
+            }
+            var zones = Resources.Load<Texture2D>("Car/" + Fine.id + "_Zones");
+            int size = zones != null ? zones.width : 2048;
+            if (fineBase != null && fineBase.width != size)
+            {
+                fineBase.Release(); fineMask.Release();
+                UnityEngine.Object.Destroy(fineBase); UnityEngine.Object.Destroy(fineMask);
+                fineBase = fineMask = null;
+            }
+            Coat(finePaint, Fine, Paint, ref fineBase, ref fineMask, size);
+            if (fineId != null && fineId != Fine.id) // the big pictures of the car before this one leave the memory again
+                foreach (string map in new[] { "_Rest", "_Zones", "_Base", "_Mask", "_Normal", "_Emissive", "_Coat" })
+                {
+                    var old = Resources.Load<Texture2D>("Car/" + fineId + map);
+                    if (old != null) Resources.UnloadAsset(old);
+                }
+            fineId = Fine.id;
+            return finePaint;
         }
 
         /// A material of its own for a rival. Give it back with Scrap.
@@ -87,7 +126,7 @@ namespace HoverRacer
             string path = "Car/" + body.id + "_";
             if (string.IsNullOrEmpty(c.main))
             {
-                if (!string.IsNullOrEmpty(c.skin)) path = "Car/Skins/" + c.skin + "_";
+                if (!string.IsNullOrEmpty(c.skin)) path = "Car/" + (string.IsNullOrEmpty(body.skins) ? "Skins/" : body.skins) + c.skin + "_";
                 car.SetTexture("_BaseColorMap", Resources.Load<Texture2D>(path + "Base"));
                 car.SetTexture("_MaskMap", Resources.Load<Texture2D>(path + "Mask"));
                 car.SetFloat("_CoatMask", c.coat);
@@ -120,6 +159,7 @@ namespace HoverRacer
             }
             car.SetTexture("_NormalMap", Resources.Load<Texture2D>("Car/" + body.id + "_Normal")); // each body has its own
             car.SetTexture("_EmissiveColorMap", Resources.Load<Texture2D>(path + "Emissive"));
+            car.SetTexture("_CoatMaskMap", Resources.Load<Texture2D>("Car/" + body.id + "_Coat")); // where the clear coat is: not on rubber and plastic
             HDMaterial.ValidateMaterial(car);
         }
 

@@ -89,6 +89,115 @@ namespace HoverRacer
             game.CheckBare = false;
         }
 
+        /// Footage for a web page, one course at a time: a race from behind the car, then the title camera's shots. 5 is split screen.
+        /// The game runs at 60 pictures a second however long each one takes; every second one is kept.
+        IEnumerator Film(int n)
+        {
+            Screen.SetResolution(1600, 900, FullScreenMode.Windowed);
+            yield return new WaitForSecondsRealtime(1f);
+            game.CheckBare = n < 5;
+            if (n == 5) { game.CheckCourse(1); game.CheckSplit(); }
+            else
+            {
+                game.CheckCar(new[] { 0, 1, 3, 2, 4 }[n], new[] { 0, 0, 2, 1, 0 }[n]);
+                game.CheckCourse(n);
+                game.CheckRace(true);
+            }
+            yield return Ready();
+            Time.captureFramerate = 60;
+            while (game.CheckField.clock <= (n == 5 ? 3f : 1.5f)) yield return null;
+            yield return Reel("race" + n, n == 5 ? 10f : 18f);
+            if (n < 5)
+            {
+                game.CheckPick("Leave");
+                for (int i = 0; i < 90; i++) yield return null;
+                yield return Reel("show" + n, 30f);
+            }
+            Time.captureFramerate = 0;
+        }
+
+        /// An empty road from the driver's height, at two places on the course.
+        IEnumerator Fly(int n)
+        {
+            Screen.SetResolution(1600, 900, FullScreenMode.Windowed);
+            yield return new WaitForSecondsRealtime(1f);
+            game.CheckBare = true;
+            game.CheckCourse(n);
+            game.CheckRace(false);
+            yield return Ready();
+            Time.captureFramerate = 60;
+            while (game.CheckField == null && game.CheckMode != "Race") yield return null;
+            for (int i = 0; i < 240; i++) yield return null; // the car itself drives on ahead
+            float length = Course.All[n].build().Length;
+            fly = new Vector2(length * 0.97f, 75f);
+            yield return Reel("fly" + n + "a", 9f);
+            fly = new Vector2(length * (n == 0 ? 0.62f : 0.5f), 75f);
+            yield return Reel("fly" + n + "b", 9f);
+            Time.captureFramerate = 0;
+        }
+
+        /// The landmarks, as a driver sees them: metres after the line, and how far the view turns to the right. Two for each landmark.
+        static float[] Marks(string key)
+        {
+            return key == "sakura" ? new[] { 1470f, 0f, 1800f, 0f, 2720f, 0f, 2900f, 0f, 3480f, 0f, 3720f, -0.4f, 4640f, 0.25f, 5000f, -0.4f, 6600f, 0.3f, 7100f, -0.3f, 8270f, -0.3f, 8400f, -0.7f }
+                :  key == "warehouse" ? new[] { 2110f, -0.3f, 2230f, -0.9f, 3090f, 0f, 3200f, 0.5f, 4060f, 0.2f, 4170f, -0.6f, 4980f, 0f, 5150f, 0.5f, 6090f, 0f, 6170f, -0.5f, 8900f, 0.3f, 8990f, 0.7f }
+                :  key == "shibuya" ? new[] { 20f, 0f, 120f, 0.5f, 1180f, 0f, 1270f, 0f, 1780f, 0.1f, 2130f, 0.9f, 3440f, -0.2f, 3560f, -0.5f, 4600f, 0f, 4800f, 0f, 7740f, 0f, 7790f, 0f, 7790f, 0f }
+                :  key == "undersea" ? new[] { 10f, 0f, 90f, 0f, 2540f, 0f, 2610f, 0.8f, 3440f, 0f, 3690f, -0.2f, 5480f, 0f, 5620f, 0f, 7200f, 0f, 7340f, -0.8f, 9040f, 0.2f, 9100f, 0.8f }
+                :  key == "satoyama" ? new[] { 900f, 0f, 1040f, -0.3f, 2300f, 0f, 2700f, 0.3f, 4560f, -0.1f, 4760f, -0.8f, 6560f, 0.2f, 6850f, -0.3f, 7940f, 0.2f, 8080f, 0.6f, 9060f, 0f, 9300f, 0f } : new float[0];
+        }
+
+        /// Footage for a web page: a race from behind the car, then a short drive past each landmark.
+        IEnumerator Places(int n)
+        {
+            Screen.SetResolution(1600, 900, FullScreenMode.Windowed);
+            yield return new WaitForSecondsRealtime(1f);
+            game.CheckBare = true;
+            game.CheckCar(new[] { 0, 1, 3, 2, 4 }[n], new[] { 0, 0, 2, 1, 0 }[n]);
+            game.CheckCourse(n);
+            game.CheckRace(true);
+            yield return Ready();
+            Time.captureFramerate = 60;
+            while (game.CheckField.clock <= 1.5f) yield return null;
+            yield return Reel("race" + n, 9f);
+            game.CheckLift = 0.1f;
+            float[] marks = Marks(Course.All[n].Key);
+            for (int i = 0; i + 3 < marks.Length; i += 4)
+            {
+                // At least 200 m, so that there is speed in it
+                look = new Vector4(Mathf.Max(0f, Mathf.Min(marks[i], marks[i + 2] - 200f)), marks[i + 1], marks[i + 2] + 20f, marks[i + 3]);
+                for (int k = 0; k < 40; k++) { game.CheckStill(look.x, 0f, 7.5f, look.y); yield return null; }
+                yield return Reel("place" + n + "-" + i / 4, 3.4f);
+            }
+            look = Vector4.zero;
+            Time.captureFramerate = 0;
+        }
+
+        /// A drive past a landmark: from, view, to, view.
+        Vector4 look;
+
+        /// Where a flight starts, and its speed.
+        Vector2 fly;
+
+        IEnumerator Reel(string name, float seconds)
+        {
+            float length = fly.y > 0f ? game.CheckLength : 1f;
+            string to = Path.Combine(folder, "film/" + name);
+            Directory.CreateDirectory(to);
+            for (int i = 0; i < seconds * 60f; i++)
+            {
+                if (fly.y > 0f) game.CheckStill((fly.x + fly.y * i / 60f) % length, 0f, 3.4f, 0f);
+                if (look.z > 0f) { float u = i / (seconds * 60f); game.CheckStill(Mathf.Lerp(look.x, look.z, u), 0f, 7.5f, Mathf.SmoothStep(look.y, look.w, u)); }
+                yield return new WaitForEndOfFrame();
+                if (i % 2 != 0) continue;
+                Texture2D t = ScreenCapture.CaptureScreenshotAsTexture();
+                byte[] jpg = t.EncodeToJPG(93);
+                string path = Path.Combine(to, (i / 2).ToString("0000") + ".jpg");
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => File.WriteAllBytes(path, jpg));
+                Destroy(t);
+            }
+            Write(name + " " + seconds + " s");
+        }
+
         /// Two people on one screen: the menus and both sets of keys with real presses, then a race that drives itself.
         IEnumerator Split()
         {
@@ -219,6 +328,32 @@ namespace HoverRacer
         }
 
 
+        /// The other menus, and every step from a menu into a race.
+        IEnumerator Television()
+        {
+            foreach (string s in new[] { "Welcome", "Multi", "Split" }) { game.CheckScreen(s); yield return Shot("tv-" + s, 0.8f); }
+            game.CheckCar(2, 1); game.CheckScreen("Cars");
+            yield return Shot("tv-cars", 2f);
+            Options.Crt.at = 0;
+            yield return Shot("tv-filter-off", 0.4f);
+            Options.Crt.at = 1;
+            game.CheckCourse(0);
+            game.CheckRace(true);
+            float from = Time.realtimeSinceStartup;
+            for (int i = 0; i < 26; i++)
+            {
+                Write("step " + i + " at " + (Time.realtimeSinceStartup - from).ToString("0.00") + " s: " + game.CheckMode);
+                yield return Shot("tv-step-" + i.ToString("00"), 0.07f);
+            }
+            yield return Shot("tv-race", 6f);
+            Write(game.CheckLine());
+            Write("sounds: " + game.CheckSounds);
+            game.CheckAuto(false);
+            game.CheckPick("Leave"); // out of the race
+            game.CheckJoin(); yield return Shot("tv-find", 1.2f);
+            game.CheckPick("Leave"); game.CheckHost(3); yield return Shot("tv-lobby", 1.2f);
+        }
+
         /// The first launch, with real key presses from the welcome screen to the end of the lesson.
         IEnumerator First()
         {
@@ -228,7 +363,7 @@ namespace HoverRacer
             Write("first launch opens " + game.CheckMode);
             yield return Shot("0-welcome", 2f);
             yield return Press(k, Key.Enter); // Learn to drive
-            yield return new WaitForSecondsRealtime(1f);
+            yield return new WaitForSecondsRealtime(2.2f);
             Write("lesson started " + (game.CheckLesson != null) + " in " + game.CheckMode);
             yield return Shot("0-lesson-Thrust", 1f);
             Write("waits for the player: " + (game.CheckLesson.Now == Lesson.Part.Thrust && game.CheckLesson.Done < 0.1f));
@@ -249,7 +384,7 @@ namespace HoverRacer
                     case Lesson.Part.Steer: down = new[] { Key.W, second ? Key.D : Key.A }; break;
                     case Lesson.Part.Airbrakes: down = new[] { Key.W, second ? Key.RightArrow : Key.LeftArrow }; break;
                     case Lesson.Part.Brake: down = new[] { Key.S }; break;
-                    case Lesson.Part.Pad: down = new[] { Key.W, game.CheckPadSide < 0f ? Key.A : Key.D }; if (Mathf.Abs(game.CheckPadSide) < 2f) down = new[] { Key.W }; break;
+                    case Lesson.Part.Pad: down = game.CheckPadSteer == 0 ? new[] { Key.W } : new[] { Key.W, game.CheckPadSteer < 0 ? Key.A : Key.D }; break;
                     case Lesson.Part.Nitro: down = new[] { Key.W, Key.LeftShift }; break;
                 }
                 if (t < 0.6f && l.Now != Lesson.Part.Thrust) down = new[] { Key.W }; // reading the words
@@ -275,8 +410,9 @@ namespace HoverRacer
             yield return Press(k, Key.Enter);
             Write("skip opens " + game.CheckMode + ", remembered " + Lesson.Taught);
             game.CheckScreen("Main");
-            yield return Press(k, Key.DownArrow); yield return Press(k, Key.DownArrow); yield return Press(k, Key.Enter);
-            yield return new WaitForSecondsRealtime(1f);
+            for (int i = 0; i < 3; i++) yield return Press(k, Key.DownArrow); // Learn to drive
+            yield return Press(k, Key.Enter);
+            yield return new WaitForSecondsRealtime(2.2f);
             yield return Press(k, Key.Escape);
             yield return Shot("0-lesson-paused", 0.5f);
             yield return Press(k, Key.DownArrow); yield return Press(k, Key.Enter);
@@ -332,6 +468,182 @@ namespace HoverRacer
             while (game.Busy) yield return null;
         }
 
+        /// Cars at speed, with each effect that can smear them switched off in turn.
+        IEnumerator Smear()
+        {
+            foreach (int n in new[] { 4, 0 })
+            {
+                game.CheckCourse(n); game.CheckRace(true); yield return Ready();
+                game.CheckAuto(true);
+                yield return new WaitForSecondsRealtime(7f);
+                for (int i = 0; i < 6; i++)
+                {
+                    Options.Blur.at = i == 1 || i == 3 ? 0 : 2; Options.Edges.at = i == 2 || i == 3 ? 1 : 2;
+                    CityBlur.Look = i == 4 ? 1 : i == 5 ? 2 : 0;
+                    game.CheckLight();
+                    yield return Shot("smear-" + n + "-" + new[] { "asis", "noblur", "notaa", "neither", "mask", "motion" }[i], 0.8f);
+                }
+                CityBlur.Look = 0;
+                game.CheckLight();
+                for (int i = 0; i < 4; i++) // flying past a slow car
+                {
+                    yield return new WaitForSecondsRealtime(1.2f);
+                    game.CheckOvertake(true);
+                    float limit = Time.realtimeSinceStartup + 3f;
+                    while (game.CheckOvertake(false) > 14f - i * 3f && Time.realtimeSinceStartup < limit) yield return null;
+                    yield return Shot("pass-" + n + "-" + i, 0f);
+                }
+            }
+        }
+
+        /// The car screen without words, for the small paint pictures in Resources/UI/Cars.
+        IEnumerator Thumbs()
+        {
+            game.CheckBare = true;
+            game.CheckScreen("Cars");
+            yield return new WaitForSecondsRealtime(2f);
+            for (int body = 0; body < 5; body++)
+                for (int colour = 0; colour < game.CheckColours(body); colour++)
+                {
+                    game.CheckCar(body, colour);
+                    yield return Shot("thumb-" + body + "-" + colour, 0.5f);
+                }
+            game.CheckBare = false;
+        }
+
+        /// Every car on the selection screen.
+        IEnumerator Stage()
+        {
+            game.CheckScreen("Cars");
+            for (int body = 0; body < 5; body++)
+                foreach (int colour in new[] { 0, 1, 5 })
+                {
+                    game.CheckCar(body, colour);
+                    yield return Shot("stage-" + body + "-" + colour, 0.8f);
+                }
+            for (int body = 0; body < 5; body++)
+            {
+                game.CheckCar(body, 1);
+                foreach (float turn in new[] { 60f, 150f }) // round the car
+                {
+                    Showroom.Turn = turn;
+                    yield return Shot("turn-" + body + "-" + turn, 0.8f);
+                }
+                Showroom.Turn = 0f;
+                yield return new WaitForSecondsRealtime(1f);
+                int first = Time.frameCount; float from = Time.realtimeSinceStartup;
+                yield return new WaitForSecondsRealtime(4f);
+                Write("car screen " + body + "  " + ((Time.frameCount - first) / (Time.realtimeSinceStartup - from)).ToString("0") + " fps");
+            }
+            for (int colour = 0; colour < game.CheckColours(0); colour++) // the painted skins
+            {
+                game.CheckCar(0, colour);
+                yield return Shot("skin-" + colour, 0.8f);
+            }
+            Showroom.Turn = 0f;
+        }
+
+        /// Every boost zone on every course, as the driver sees it.
+        IEnumerator Pads()
+        {
+            for (int n = 0; n < Course.All.Length; n++)
+            {
+                game.CheckCourse(n); game.CheckRace(false); yield return Ready();
+                Track t = Course.All[n].build();
+                for (int i = 0; i < t.pads.Count; i++)
+                {
+                    if (i > 0 && t.pads[i].s == t.pads[i - 1].s) continue;
+                    game.CheckStill(t.pads[i].s - 45f, t.pads[i].x * 0.6f, 5f, 0f);
+                    yield return Shot("pads-" + n + "-" + t.pads[i].s.ToString("00000"), 0.7f);
+                }
+                game.CheckStill(0f, 0f, 0f, 0f);
+            }
+        }
+
+        /// The arrows and kerbs of the first corner, the first billboards, and the state of the driving sounds.
+        IEnumerator Marks()
+        {
+            // Airbrake sound: real keys, at speed
+            Keyboard k = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            game.CheckCourse(4); game.CheckRace(false); yield return Ready();
+            yield return new WaitForSecondsRealtime(3.2f);
+            var thrust = (Key)Keymap.Get(Act.Thrust, 0); var flap = (Key)Keymap.Get(Act.AirbrakeLeft, 0);
+            for (int i = 0; i < 90; i++) { InputSystem.QueueStateEvent(k, new KeyboardState(thrust)); yield return new WaitForSecondsRealtime(0.04f); }
+            Write("thrust  " + game.CheckSounds);
+            for (int i = 0; i < 20; i++) { InputSystem.QueueStateEvent(k, new KeyboardState(thrust, flap)); yield return new WaitForSecondsRealtime(0.04f); }
+            Write("airbrake  " + game.CheckSounds);
+            InputSystem.QueueStateEvent(k, new KeyboardState());
+            foreach (int n in new[] { 1, 3, 4 })
+            {
+                game.CheckCourse(n);
+                game.CheckRace(true);
+                yield return Ready();
+                game.CheckAuto(true);
+                Track t = Course.All[n].build();
+                float bend = 200f;
+                while (bend < t.Length - 300f && Mathf.Abs(t.Sample(bend).curve) < 0.0036f) bend += 2f;
+                yield return new WaitForSecondsRealtime(6f);
+                Write(Course.All[n].Key + "  " + game.CheckSounds);
+                game.CheckStill(bend - 115f, 0f, 5f, 0f); yield return Shot("arrows-" + n, 1f);
+                game.CheckStill(bend + 10f, t.Sample(bend + 30f).curve > 0f ? 18f : -18f, 3f, 0f); yield return Shot("kerb-" + n, 1f);
+                foreach (MeshRenderer r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (r.name.StartsWith("Marks ")) r.enabled = false;
+                yield return Shot("kerb-" + n + "-old", 1f);
+                foreach (MeshRenderer r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (r.name.StartsWith("Marks ")) r.enabled = true;
+                game.CheckStill(35f, -8f, 4f, -0.55f); yield return Shot("ads-" + n, 1f);
+                game.CheckStill(0f, 0f, 0f, 0f);
+                yield return new WaitForSecondsRealtime(8f);
+                Write(Course.All[n].Key + "  " + game.CheckSounds);
+                game.CheckScreen("Paused");
+                yield return new WaitForSecondsRealtime(1f);
+                Write("paused  " + game.CheckSounds);
+                game.CheckResume();
+            }
+        }
+
+        /// Road markings, sparks and the car screen: each road picture with and without the markings, and what they cost.
+        IEnumerator Road()
+        {
+            game.CheckScreen("Cars");
+            for (int body = 0; body < 5; body++) { game.CheckCar(body, 0); yield return Shot("car-" + body, 0.9f); }
+            game.CheckCar(1, 6); yield return Shot("car-1-dark", 1.2f);
+            for (int n = 0; n < Course.All.Length; n++)
+            {
+                game.CheckCourse(n);
+                game.CheckRace(true);
+                yield return Ready();
+                game.CheckAuto(true);
+                Track t = Course.All[n].build();
+                float bend = 300f;
+                while (bend < t.Length - 300f && Mathf.Abs(t.Sample(bend).curve) < 0.006f) bend += 10f;
+                var marks = new System.Collections.Generic.List<GameObject>();
+                foreach (MeshRenderer r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (r.name.StartsWith("Marks ")) marks.Add(r.gameObject);
+                float[] at = { 120f, bend - 45f };
+                yield return new WaitForSecondsRealtime(4f);
+                for (int i = 0; i < at.Length; i++)
+                    for (int with = 0; with < 2; with++)
+                    {
+                        foreach (GameObject g in marks) g.SetActive(with == 1);
+                        game.CheckStill(at[i], 3f, 3.6f, 0f);
+                        yield return Shot("road-" + n + "-" + i + (with == 1 ? "-new" : "-old"), 1f);
+                    }
+                for (int turn = 0; turn < 6; turn++) // the same still view: off, on, off, on
+                {
+                    foreach (GameObject g in marks) g.SetActive(turn % 2 == 1);
+                    yield return new WaitForSecondsRealtime(0.4f);
+                    int first = Time.frameCount;
+                    float from = Time.realtimeSinceStartup;
+                    yield return new WaitForSecondsRealtime(1.6f);
+                    Write(Course.All[n].Key + (turn % 2 == 1 ? "  new  " : "  old  ") + ((Time.frameCount - first) / (Time.realtimeSinceStartup - from)).ToString("0.0") + " fps");
+                }
+                game.CheckStill(0f, 0f, 0f, 0f);
+                yield return new WaitForSecondsRealtime(0.6f);
+                yield return Shot("drive-" + n, 0f);
+                game.CheckStrike(true); yield return Shot("hit-" + n + "-wall", 0.05f);
+                yield return new WaitForSecondsRealtime(2.5f);
+                game.CheckStrike(false); yield return Shot("hit-" + n + "-car", 0.05f);
+            }
+        }
+
         IEnumerator Start()
         {
             QualitySettings.vSyncCount = 0;
@@ -368,8 +680,12 @@ namespace HoverRacer
                         yield return Shot("4-car-" + body + "-" + colour, 1f);
                     }
             }
+            if (Part("tv")) yield return Television();
             if (Part("first")) yield return First();
             if (only == "pictures") yield return Pictures();
+            if (only.StartsWith("places")) yield return Places(int.Parse(only.Substring(6)));
+            if (only.StartsWith("fly")) yield return Fly(int.Parse(only.Substring(3)));
+            if (only.StartsWith("film")) yield return Film(int.Parse(only.Substring(4)));
             if (Part("split")) yield return Split();
             if (only == "lanhost" || only == "lanjoin") yield return Network(only == "lanhost");
             if (Part("race"))
@@ -413,6 +729,12 @@ namespace HoverRacer
                     yield return Shot("preset-" + p, 10f);
                     Write(Options.PresetName + "  " + ((Time.frameCount - first) / (Time.realtimeSinceStartup - from)).ToString("0") + " fps  " + game.CheckLine());
                 }
+            if (only == "road") yield return Road();
+            if (only == "marks") yield return Marks();
+            if (only == "pads") yield return Pads();
+            if (only == "smear") yield return Smear();
+            if (only == "stage") yield return Stage();
+            if (only == "thumbs") yield return Thumbs();
             if (Part("courses"))
                 for (int i = 1; i < Course.All.Length; i++)
                 {
@@ -422,7 +744,7 @@ namespace HoverRacer
                     yield return Shot("9-course-" + i, 11f);
                     Write(game.CheckLine());
                 }
-            if (only == "sakura" || only == "undersea" || only == "warehouse" || only == "satoyama") // one course, round the whole lap
+            if (only == "shibuya" || only == "sakura" || only == "undersea" || only == "warehouse" || only == "satoyama") // one course, round the whole lap
             {
                 game.CheckCourse(System.Array.FindIndex(Course.All, c => c.Key == only));
                 yield return Shot(only + "-menu", 0.5f);
@@ -452,9 +774,16 @@ namespace HoverRacer
                     }
                     game.CheckStill(0f, 0f, 0f, 0f);
                 }
+                float[] marks = Marks(only);
+                for (int i = 0; i < marks.Length; i += 2)
+                {
+                    game.CheckStill(marks[i], 0f, 4f, marks[i + 1]);
+                    yield return Shot("mark-" + only + "-" + i / 2, 1.2f);
+                }
+                game.CheckStill(0f, 0f, 0f, 0f);
                 game.CheckScreen("Cars");
                 yield return Shot(only + "-cars", 1.5f);
-                Write(Land.Report);
+                if (only != "shibuya") Write(Land.Report);
             }
             Write("done");
             Application.Quit();

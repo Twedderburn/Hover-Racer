@@ -58,7 +58,7 @@ namespace HoverRacer
             this.track = track; this.mats = mats; Margin = margin;
             root = new GameObject(name).transform;
             root.SetParent(parent, false);
-            foreach (string file in new[] { "Sakura/Kit", "Scenery/Kit", "Scenery/Yard" })
+            foreach (string file in new[] { "Sakura/Kit", "Scenery/Kit", "Scenery/Yard", "Scenery/Landmarks", "Scenery/LandmarksB" })
             {
                 var kit = Resources.Load<GameObject>(file);
                 if (kit == null) { Debug.LogError("Assets/Resources/" + file + ".fbx is missing."); continue; }
@@ -86,7 +86,7 @@ namespace HoverRacer
             nx = Mathf.CeilToInt((x1 + Margin - x0) / Cell) + 1; nz = Mathf.CeilToInt((z1 + Margin - z0) / Cell) + 1;
             int n = nx * nz, span = Mathf.CeilToInt(Reach / Cell);
             var sum = new float[n]; var weight = new float[n]; var cap = new float[n];
-            ground = new float[n]; near = new float[n];
+            ground = new float[n]; near = new float[n]; arc = new float[n];
             for (int i = 0; i < n; i++) { cap[i] = 1e9f; near[i] = 1e9f; }
             for (int i = 0; i < track.Count; i += 3)
             {
@@ -104,7 +104,7 @@ namespace HoverRacer
                         int at = k * nx + j;
                         sum[at] += w * y; weight[at] += w;
                         float d = Mathf.Sqrt(d2);
-                        if (d < near[at]) near[at] = d;
+                        if (d < near[at]) { near[at] = d; arc[at] = i * track.Length / track.Count; }
                         if (d < 80f) cap[at] = Mathf.Min(cap[at], y + Verge(d));
                     }
             }
@@ -137,7 +137,7 @@ namespace HoverRacer
         /// The piece of track is upside down or steep: the loop.
         protected static bool Steep(TrackFrame f) { return f.up.y < 0.8f; }
 
-        protected void Finish() { if (SelfCheck.Wanted) Report = Measure(); }
+        protected void Finish() { if (SelfCheck.Wanted) Report = Measure() + "; landmarks without room: " + (string.IsNullOrEmpty(Missing) ? "none" : Missing); Missing = null; }
 
         protected float Read(float[] grid, Vector3 p)
         {
@@ -237,6 +237,54 @@ namespace HoverRacer
             foreach (float g in gates) if (Mathf.Abs(g - s) < gap) return true;
             return false;
         }
+
+        // ---- Landmarks: one big thing per place, and nothing in front of it
+
+        protected float[] arc; // for each square of ground: how far round the lap the closest road is
+        readonly List<Vector4> sights = new List<Vector4>(); // from the road to a landmark, seen from above
+        protected static string Missing;
+
+        /// Keeps the view free from this part of the road to the landmark.
+        protected void Sight(float from, float to, Vector3 p)
+        {
+            for (float s = from; s <= to; s += 15f) { Vector3 a = track.Sample(s).pos; sights.Add(new Vector4(a.x, a.z, p.x, p.z)); }
+        }
+
+        readonly List<Vector3> booked = new List<Vector3>(); // x, z and radius of the ground under a landmark
+        LandmarkLife life;
+        protected LandmarkLife Life { get { if (life == null) life = root.gameObject.AddComponent<LandmarkLife>(); return life; } }
+
+        /// Puts a landmark down, keeps its ground free and tells the self-check when the road comes too close to it.
+        protected Transform Landmark(string piece, Vector3 p, Vector3 facing, float size, float radius)
+        {
+            if (Read(near, p) < radius + 34f) Missing += " " + piece;
+            Book(p, radius);
+            Solid(p, radius);
+            return Put(piece, p, Quaternion.LookRotation(facing), Vector3.one * size, true);
+        }
+
+        protected void Book(Vector3 p, float radius) { booked.Add(new Vector3(p.x, p.z, radius)); }
+
+        /// A landmark stands here, or the view to one goes over this place.
+        protected bool Booked(Vector3 p, float room)
+        {
+            foreach (Vector3 b in booked) if (new Vector2(b.x - p.x, b.y - p.z).sqrMagnitude < (b.z + room) * (b.z + room)) return true;
+            return InSight(p, room);
+        }
+
+        protected bool InSight(Vector3 p, float room)
+        {
+            var q = new Vector2(p.x, p.z);
+            foreach (Vector4 l in sights)
+            {
+                Vector2 a = new Vector2(l.x, l.y), d = new Vector2(l.z, l.w) - a;
+                if ((a + d * Mathf.Clamp01(Vector2.Dot(q - a, d) / d.sqrMagnitude) - q).sqrMagnitude < room * room) return true;
+            }
+            return false;
+        }
+
+        /// The square of ground under p: how far round the lap its road is.
+        protected float ArcAt(Vector3 p) { return arc[Mathf.Clamp(Mathf.RoundToInt((p.z - z0) / Cell), 0, nz - 1) * nx + Mathf.Clamp(Mathf.RoundToInt((p.x - x0) / Cell), 0, nx - 1)]; }
 
         /// Holds the road up where the ground is far below it.
         protected void Pillars()

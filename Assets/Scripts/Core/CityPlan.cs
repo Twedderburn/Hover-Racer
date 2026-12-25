@@ -42,11 +42,52 @@ namespace HoverRacer
         public CityPlan(Track track)
         {
             this.track = track;
+            Landmarks();
             Row(5f, 10f, 0f);
             Row(46f, 60f, 40f);
             Row(96f, 125f, 70f);
             Street();
             Skyway();
+        }
+
+        /// One big thing per place, so that you know where you are. They take their ground before the houses do.
+        /// All places are metres after the start line. The moving parts are in CityLife.
+        void Landmarks()
+        {
+            foreach (float s in new[] { 80f, 180f, 280f, 380f })
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    TrackFrame f = track.Sample(s);
+                    Add("ScreenTower", Keep(s, side * 62f, 0f, 19f, 17f), Level(f.right) * -side, Vector3.up);
+                }
+
+            TrackFrame gate = track.Sample(1340f);
+            Add("NeonGate", gate.pos, gate.forward * -1f, gate.up);
+            Keep(1340f, 44f, 0f, 5f, 5f); Keep(1340f, -44f, 0f, 5f, 5f);
+
+            Add("LatticeTower", Keep(2380f, 119f, 6f, 50f, 50f), Level(track.Sample(2380f).forward), Vector3.up);
+
+            Keep(3510f, -105f, 0f, 130f, 62f); // open ground, so that the wheel shows from far away
+            Vector3 hub = Keep(3650f, -112f, 0f, 14f, 70f); hub.y += 80f;
+            Vector3 back = Level(track.Sample(3650f).forward) * -1f;
+            Add("Wheel", hub, back, Vector3.up); Add("WheelStand", hub, back, Vector3.up);
+
+            for (int side = -1; side <= 1; side += 2) Keep(4880f, side * 73f, 0f, 290f, 34f); // open water, as it were, beside the bridge
+            foreach (float s in new[] { 4740f, 5020f }) { TrackFrame f = track.Sample(s); Add("SpanTower", f.pos, f.forward * -1f, f.up); }
+
+            Keep(7900f, -165f, 0f, 14f, 124f); Keep(7900f, 135f, 0f, 14f, 94f); // the overhead train
+        }
+
+        static Vector3 Level(Vector3 v) { v.y = 0f; return v.normalized; }
+
+        /// Books ground beside the road. halfAlong runs with the road, halfAcross away from it.
+        Vector3 Keep(float s, float side, float ahead, float halfAlong, float halfAcross)
+        {
+            TrackFrame f = track.Sample(s);
+            Vector3 across = Level(f.right), p = f.pos + across * side + Level(f.forward) * ahead;
+            p.y = GroundY;
+            taken.Add(new Spot { pos = p, forward = across, hw = halfAlong, hd = halfAcross });
+            return p;
         }
 
         float Rnd() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216f; }
@@ -149,6 +190,7 @@ namespace HoverRacer
         {
             for (float s = 0f; s < track.Length - 100f; s += 290f)
             {
+                if (s > 7700f && s < 7900f) continue; // it would hide the overhead train
                 TrackFrame f = track.Sample(s);
                 Add("P_Gate", f.pos, f.forward * -1f, f.up, new Vector3(1.9f, 1.25f, 1.25f));
             }

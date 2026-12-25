@@ -1,0 +1,3 @@
+Add-Type -AssemblyName System.Drawing
+$pf=New-Object Drawing.Text.PrivateFontCollection; $pf.AddFontFile('D:\Cowork\HoverRacerDev\HoverRacer\Assets\Resources\Fonts\SairaExtraCondensed-ExtraBold.ttf')
+foreach($n in 'Ryusei','Hayate','Tsubame','Kuma','Tetsu'){ $bm=New-Object Drawing.Bitmap 1800,400; $g=[Drawing.Graphics]::FromImage($bm); $g.Clear('Black'); $g.TextRenderingHint='AntiAlias'; $g.DrawString($n.ToUpper(),(New-Object Drawing.Font $pf.Families[0],260,([Drawing.FontStyle]::Regular),([Drawing.GraphicsUnit]::Pixel)),[Drawing.Brushes]::White,20,20); $bm.Save("D:\Cowork\HoverRacerDev\cars4k\name_$n.png"); $g.Dispose(); $bm.Dispose() }

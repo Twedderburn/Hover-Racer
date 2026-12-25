@@ -93,7 +93,7 @@ namespace HoverRacer
             bloom.quality.Override((int)ScalableSettingLevelParameter.Level.Medium);
             bloom.intensity.Override(0.32f);
             bloom.scatter.Override(0.72f);
-            p.Add<MotionBlur>(false).intensity.Override(0f); // CityBlur does this job, and keeps the road sharp
+            p.Add<MotionBlur>(false).intensity.Override(0f); // CityBlur does this job, and treats the cars apart
             corners = p.Add<ScreenSpaceAmbientOcclusion>(false); // dark where things meet
             corners.quality.Override((int)ScalableSettingLevelParameter.Level.Low);
             corners.intensity.Override(1.4f);
@@ -154,6 +154,7 @@ namespace HoverRacer
             pass.injectionPoint = CustomPassInjectionPoint.BeforePostProcess;
             rim = (RimLight)pass.AddPassOfType<RimLight>();
             blur = (CityBlur)pass.AddPassOfType<CityBlur>();
+            cutout = (Cutout)pass.AddPassOfType<Cutout>();
 
             Indoors(false);
             Apply();
@@ -184,7 +185,22 @@ namespace HoverRacer
             grade.postExposure.Override(Options.Lift);
         }
 
+        HallView hall;
+
+        /// Warehouse Nine: the sun stands where the sky picture shows it, and the two halls keep its light out.
+        public void Evening(HallView view) { hall = view; Indoors(indoors); }
+
+        void Shaded(bool on)
+        {
+            var hd = sun.GetComponent<HDAdditionalLightData>();
+            if (!on) { hd.SetCookie(Texture2D.whiteTexture); return; }
+            sun.transform.rotation = Quaternion.LookRotation(hall.Sunlight);
+            sun.transform.position = hall.ShadeAt;
+            hd.SetCookie(hall.Shade, hall.ShadeSize);
+        }
+
         bool indoors;
+        readonly Cutout cutout;
 
         readonly bool moving; // caustics
 
@@ -203,6 +219,14 @@ namespace HoverRacer
             lampPower = 17000f, lampRange = 72f, lampOut = Track.HalfWidth - 2f, lampUp = 9.2f
         };
 
+        /// The car screen: a bright, even studio, so that every line of the car can be seen.
+        static readonly Scene Studio = new Scene
+        {
+            top = new Color(60f, 66f, 78f), middle = new Color(34f, 38f, 48f), bottom = new Color(16f, 18f, 24f), diffusion = 1.5f, fogLength = 420f, // the floor fades away before it ends
+            fogTop = 220f,
+            min = 5.6f, max = 6.4f, blur = 1.6f, sun = Color.white, lux = 0.6f, angle = new Vector2(48f, -35f)
+        };
+
         static Scene For(string course)
         {
             if (course == "sakura") return new Scene // a hazy pink morning
@@ -217,10 +241,10 @@ namespace HoverRacer
                 haze = new Color(1f, 0.92f, 0.82f), min = 7.0f, max = 9.6f, lift = 0.4f, sun = new Color(1f, 0.76f, 0.52f), lux = 2600f, angle = new Vector2(17f, 232f),
                 lampPower = 3000f, lampRange = 30f, lampOut = Track.HalfWidth + 1.5f, lampUp = 4.4f
             };
-            if (course == "warehouse") return new Scene // just after sunset: lamps under the roofs, flood-lights outside
+            if (course == "warehouse") return new Scene // golden sunset: a low sun outside, lamps under the roofs. HallView knows where the sun stands
             {
-                top = new Color(48f, 62f, 118f), middle = new Color(300f, 190f, 140f), bottom = new Color(130f, 104f, 84f), diffusion = 2.6f, fogLength = 1100f, fogTop = 160f,
-                min = 5.6f, max = 7.8f, lift = 0.45f, sun = new Color(1f, 0.90f, 0.76f), lux = 0.5f, angle = new Vector2(80f, 20f),
+                top = new Color(130f, 135f, 190f), middle = new Color(520f, 340f, 225f), bottom = new Color(200f, 150f, 110f), diffusion = 2.4f, fogLength = 2400f, fogTop = 160f, glow = 0.45f,
+                haze = new Color(1f, 0.90f, 0.78f), min = 5.8f, max = 9.0f, lift = 0.45f, sun = HallView.SunColour, lux = HallView.SunLux, angle = new Vector2(11f, 0f),
                 lamp = new Color(1f, 0.88f, 0.70f), lampPower = 90000f, lampRange = 120f, lampOut = 22f, lampUp = 34f
             };
             if (course == "undersea") return new Scene // sunlight through deep water
@@ -235,8 +259,15 @@ namespace HoverRacer
         /// The showroom always has the night light; outside it is the light of the course.
         public void Indoors(bool inside)
         {
-            Scene c = inside ? Night : scene;
+            Scene c = inside ? Studio : scene;
             indoors = inside;
+            cutout.on = inside;
+            // One car and time to look at it: every pixel gets its own rays
+            reflections.fullResolution = inside;
+            reflections.mode.value = inside ? RayTracingMode.Quality : RayTracingMode.Performance;
+            reflections.sampleCount.value = 2;
+            reflections.bounceCount.value = 1;
+            reflections.denoiserRadius = inside ? 0.25f : 0.5f;
             sky.top.value = c.top; sky.middle.value = c.middle; sky.bottom.value = c.bottom;
             sky.gradientDiffusion.value = c.diffusion;
             fog.meanFreePath.value = c.fogLength;
@@ -251,15 +282,10 @@ namespace HoverRacer
             sun.color = c.sun;
             sun.intensity = c.lux;
             sun.transform.rotation = Quaternion.Euler(c.angle.x, c.angle.y, 0f);
+            if (hall != null) Shaded(!inside);
         }
 
         public int Level { get { return level; } }
-
-        /// Puts an object and all its children on the layer that CityBlur leaves alone.
-        public static void KeepSharp(Transform t)
-        {
-            foreach (Transform c in t.GetComponentsInChildren<Transform>(true)) c.gameObject.layer = CityBlur.SharpLayer;
-        }
 
         /// Point lights are in candela, the moon is in lux.
         public static Light MakeLight(LightType type, Color c, float power, float range, Transform root)

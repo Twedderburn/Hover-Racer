@@ -22,7 +22,7 @@ namespace HoverRacer
         public class Found { public int id; public string name; public int people, course; public bool open; internal EndPoint at; internal double heard; }
 
         public const int Port = 47810, MostPeople = 8;
-        const byte Version = 1;
+        const byte Version = 2; // 2: the boost pads moved, so copies of 1.0 cannot join
         const int MostBytes = 1300;
         const double Quiet = 8, QuietLoading = 60, Grid = 3.5, LoadLimit = 60;
         enum Kind : byte { Find = 1, Here, Join, Lobby, Car, World, Leave }

@@ -16,6 +16,12 @@ namespace HoverRacer
 
         public Transform Root { get { return root; } }
 
+        /// For the motion blur: all parts of the car, and the way back to where it was one frame ago.
+        public Renderer[] Skins { get; private set; }
+        public Matrix4x4 Back { get { return placed == Time.frameCount ? was * now.inverse : Matrix4x4.identity; } }
+        Matrix4x4 now, was;
+        int placed = -1;
+
         public CraftView(string name, Track track, Mats mats, CarBody kind, bool ghost, Transform parent, Material paint = null)
         {
             this.kind = kind;
@@ -45,7 +51,7 @@ namespace HoverRacer
                     r.shadowCastingMode = ShadowCastingMode.Off;
                 }
 
-            Material carbon = ghost ? mats.ghost : mats.Named("DarkMetal");
+            Material carbon = ghost ? mats.ghost : mats.flap;
             flapLeft = Flap("Left airbrake", -kind.flapX, carbon);
             flapRight = Flap("Right airbrake", kind.flapX, carbon);
             for (int i = 0; i < 2; i++)
@@ -60,6 +66,8 @@ namespace HoverRacer
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 jets[i] = j.transform;
             }
+            Skins = root.GetComponentsInChildren<Renderer>(true);
+            CityBlur.Cars.Add(this);
         }
 
         /// Plain boxes, only used while the model is missing.
@@ -92,6 +100,12 @@ namespace HoverRacer
         {
             root.position = position;
             root.rotation = rotation;
+            if (placed != Time.frameCount)
+            {
+                was = placed == Time.frameCount - 1 ? now : root.localToWorldMatrix;
+                placed = Time.frameCount;
+            }
+            now = root.localToWorldMatrix;
             float ease = 1f - Mathf.Exp(-9f * dt);
             roll = Mathf.Lerp(roll, steer * 13f + (input.brakeRight - input.brakeLeft) * 10f, ease);
             // Nose up on boost, down under braking

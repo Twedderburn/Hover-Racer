@@ -5,14 +5,16 @@ using UnityEngine.Rendering;
 namespace HoverRacer
 {
     /// Sakura Forest: ground that follows the road, cherry trees that arch over it, lanterns, torii gates and falling petals.
-    public class ForestView : Land
+    public partial class ForestView : Land
     {
         static readonly float[] Gates = { 150f, 640f, 700f, 760f }; // metres after the line; the rest go on the straights
 
         public ForestView(Track track, Mats mats, Transform parent) : base(track, mats, parent, "Forest", 460f)
         {
+            FindPlaces();
             Shape();
             Ground();
+            BuildPlaces();
             PlantGates();
             PlantTrees();
             PlantFar();
@@ -29,7 +31,7 @@ namespace HoverRacer
             for (float s = 1500f; s < track.Length - 200f; s += 10f)
             {
                 // Only on straight, level road, and not too often
-                if (s - gates[gates.Count - 1] < 520f) continue;
+                if (s - gates[gates.Count - 1] < 520f || Open(s) || InBamboo(s)) continue;
                 bool straight = true;
                 for (float q = -40f; q <= 40f; q += 20f) { TrackFrame f = track.Sample(s + q); if (Mathf.Abs(f.curve) > 0.0008f || Mathf.Abs(f.right.y) > 0.03f) straight = false; }
                 if (straight && !Crowded(s, 110f)) gates.Add(s);
@@ -52,7 +54,7 @@ namespace HoverRacer
                         TrackFrame f = track.Sample(s);
                         float off = row == 0 ? Rnd(40.5f, 45f) : Rnd(68f, 92f);
                         Vector3 p = f.pos + Flat(f.right) * (side * off);
-                        if (Read(near, p) < (row == 0 ? 38.5f : 62f)) continue;
+                        if (Read(near, p) < (row == 0 ? 38.5f : 62f) || NoTree(p, 9f)) continue;
                         Solid(p, 4f);
                         float size = row == 0 ? Rnd(1.0f, 1.28f) : Rnd(0.75f, 1.05f);
                         Put(random.Next(2) == 0 ? "TreeA" : "TreeB", OnGround(p) + Vector3.down * 0.5f, Quaternion.Euler(0f, Rnd(0f, 360f), 0f),
@@ -73,6 +75,7 @@ namespace HoverRacer
                     Soup b;
                     if (!blocks.TryGetValue(key, out b)) blocks[key] = b = new Soup();
                     Vector3 p = OnGround(new Vector3(x0 + (j + Rnd(-0.5f, 0.5f)) * Cell, 0f, z0 + (k + Rnd(-0.5f, 0.5f)) * Cell)) + Vector3.down * 2.5f;
+                    if (NoTree(p, 18f)) continue;
                     float size = Rnd(25f, 36f), a = Rnd(0f, Mathf.PI);
                     for (int c = 0; c < 2; c++)
                         b.Stand(p, new Vector3(Mathf.Cos(a + c * 1.57f), 0f, Mathf.Sin(a + c * 1.57f)), size, size);
@@ -91,7 +94,7 @@ namespace HoverRacer
                     {
                         TrackFrame f = track.Sample(s);
                         Vector3 p = f.pos + Flat(f.right) * (side * Rnd(36f, 41f));
-                        if (Read(near, p) < 34.8f) continue;
+                        if (Read(near, p) < 34.8f || Open(s) || InBamboo(s) || InLake(p, 0f)) continue;
                         float w = Rnd(9f, 14f);
                         b.Stand(OnGround(p) + Vector3.down * 0.4f, (Flat(f.forward) + Flat(f.right) * Rnd(-0.45f, 0.45f)).normalized, w, w * Rnd(0.24f, 0.34f));
                     }
@@ -132,7 +135,7 @@ namespace HoverRacer
                     b.Quad(pu - p.right * w, qu - q.right * w, qu - q.right * (w - Wide), pu - p.right * (w - Wide), p.up, 0f, 1f, v0, v1);
                     b.Quad(pu + p.right * (w - Wide), qu + q.right * (w - Wide), qu + q.right * w, pu + p.right * w, p.up, 1f, 0f, v0 + 0.4f, v1 + 0.4f);
                 }
-                NightLook.KeepSharp(Show("Fallen petals", b.Make("Fallen petals"), mats.Named("Petals"), false).transform);
+                Show("Fallen petals", b.Make("Fallen petals"), mats.Named("Petals"), false);
             }
         }
     }
@@ -178,7 +181,7 @@ namespace HoverRacer
                 p = new Vector3(low.x + Mathf.Repeat(p.x - low.x, Size.x), low.y + Mathf.Repeat(p.y - low.y, Size.y), low.z + Mathf.Repeat(p.z - low.z, Size.z));
                 all[i] = Matrix4x4.TRS(p, Quaternion.Euler(spin[i].x + spin[i].z * t, spin[i].y + 30f * t, 0f), Vector3.one * size * (0.17f + 0.13f * (i % 5) / 4f));
             }
-            var rp = new RenderParams(material) { worldBounds = new Bounds(mid, Size * 1.5f), shadowCastingMode = ShadowCastingMode.Off, layer = CityBlur.SharpLayer };
+            var rp = new RenderParams(material) { worldBounds = new Bounds(mid, Size * 1.5f), shadowCastingMode = ShadowCastingMode.Off };
             Graphics.RenderMeshInstanced(rp, petal, 0, all, Count);
         }
     }

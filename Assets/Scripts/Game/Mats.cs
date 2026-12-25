@@ -8,7 +8,7 @@ namespace HoverRacer
     /// Brightness values are real light units (nits), so the exposure in NightLook matters.
     public class Mats
     {
-        public readonly Material road, ground, paint, car, engine, nitro, ghost, pad, studio, softbox;
+        public readonly Material road, ground, paint, car, engine, nitro, ghost, pad, studio, softbox, flap;
         readonly Dictionary<string, Material> byName = new Dictionary<string, Material>();
         readonly Shader lit;
 
@@ -80,6 +80,69 @@ namespace HoverRacer
             byName["Window"] = Neon(new Color(1f, 0.82f, 0.55f), 900f);
             byName["Wand"] = Neon(new Color(1f, 0.35f, 0.12f), 2600f);
 
+            // The military base round it
+            foreach (var c in new[] { new KeyValuePair<string, Color>("BaseRibOlive", new Color(0.36f, 0.38f, 0.26f)), new KeyValuePair<string, Color>("BaseRibSand", new Color(0.72f, 0.63f, 0.48f)),
+                new KeyValuePair<string, Color>("BaseRibGrey", new Color(0.60f, 0.62f, 0.62f)), new KeyValuePair<string, Color>("BaseSkin", new Color(0.66f, 0.62f, 0.54f)) })
+            {
+                Material rib = Picture("BaseRib", false, 0f, Kit);
+                rib.SetColor("_BaseColor", c.Value);
+                rib.SetFloat("_MetallicRemapMax", 0.25f);
+                if (c.Key == "BaseSkin") Glow(rib, Resources.Load<Texture2D>("Scenery/BaseRib"), Color.white, 1f); // HallView works out how much
+                byName[c.Key] = Finish(rib);
+            }
+            foreach (string s in new[] { "BaseConcrete", "BaseEarth", "BasePaint" }) byName[s] = Finish(Picture(s, false, 0f, Kit));
+            byName["BaseParts"] = Finish(Glow(Picture("BaseParts", false, 0f, Kit), Resources.Load<Texture2D>("Scenery/BaseParts_Emissive"), Color.white, 1500f));
+            byName["BaseDome"] = Finish(Plain(new Color(0.80f, 0.80f, 0.77f), 0f, 0.45f));
+            Material army = Picture("Truck", false, 0f, Kit);
+            army.SetColor("_BaseColor", new Color(0.42f, 0.44f, 0.29f));
+            byName["ArmyTruck"] = Finish(army);
+            byName["SkySunset"] = Backdrop("Sunset", 1000f);
+
+            // Landmarks
+            byName["LmBambooWall"] = Finish(Picture("Bamboo", true, 14f, Kit)); // before LmBamboo, see above
+            byName["LmLeaf"] = Finish(Picture("BambooLeaf", true, 16f, Kit));
+            byName["TuftBlue"] = Finish(Picture("TuftBlue", true, 22f, Kit));
+            byName["TuftYellow"] = Finish(Picture("TuftYellow", true, 22f, Kit));
+            byName["FieldBlue"] = Finish(Picture("FieldBlue", false, 30f, Kit));
+            byName["FieldYellow"] = Finish(Picture("FieldYellow", false, 60f, Kit));
+            byName["LmStone"] = Finish(Picture("LmStone", false, 0f, Kit));
+            Material tiles = Picture("BaseRib", false, 0f, Kit); // the ribs stand for rows of roof tiles
+            tiles.SetColor("_BaseColor", new Color(0.30f, 0.33f, 0.36f)); tiles.SetFloat("_MetallicRemapMax", 0f);
+            byName["LmRoof"] = Finish(tiles);
+            foreach (var c in new[] { new KeyValuePair<string, Color>("LmBamboo", new Color(0.36f, 0.42f, 0.17f)), new KeyValuePair<string, Color>("LmGreen", new Color(0.06f, 0.22f, 0.12f)), new KeyValuePair<string, Color>("LmPlaster", new Color(0.86f, 0.84f, 0.79f)),
+                new KeyValuePair<string, Color>("LmHull", new Color(0.035f, 0.037f, 0.042f)), new KeyValuePair<string, Color>("LmRust", new Color(0.36f, 0.07f, 0.05f)), new KeyValuePair<string, Color>("LmArmy", new Color(0.40f, 0.42f, 0.22f)),
+                new KeyValuePair<string, Color>("LmTrack", new Color(0.05f, 0.05f, 0.05f)), new KeyValuePair<string, Color>("LmJet", new Color(0.42f, 0.45f, 0.48f)), new KeyValuePair<string, Color>("LmCargo", new Color(0.62f, 0.65f, 0.66f)) })
+                byName[c.Key] = Finish(Plain(c.Value, 0f, 0.42f));
+            byName["LmGold"] = Finish(Plain(new Color(0.85f, 0.56f, 0.16f), 1f, 0.65f));
+            byName["LmGlass"] = Finish(Plain(new Color(0.02f, 0.025f, 0.035f), 0f, 0.9f));
+            Material dome = Plain(new Color(0.85f, 0.80f, 0.70f), 0f, 0.45f); // lit from inside
+            dome.SetColor("_EmissiveColor", new Color(1f, 0.62f, 0.28f) * 420f);
+            byName["LmDome"] = Finish(dome);
+
+            // Landmarks of Shibuya Crossing, Sunken Shrine and Satoyama Road
+            byName["LmScreen"] = Finish(Picture("LmScreen", false, 420f, Kit));
+            byName["Sunflower"] = Finish(Picture("Sunflower", true, 20f, Kit));
+            byName["FieldSun"] = Finish(Picture("FieldSun", false, 40f, Kit));
+            Lit("LmTowerRed", new Color(0.75f, 0.10f, 0.03f), new Color(1f, 0.07f, 0.01f), 130f);
+            Lit("LmTowerWhite", new Color(0.85f, 0.80f, 0.74f), new Color(1f, 0.80f, 0.60f), 70f);
+            Lit("LmWarm", new Color(0.9f, 0.6f, 0.3f), new Color(1f, 0.55f, 0.20f), 900f);
+            Lit("LmJellyArm", new Color(0.95f, 0.7f, 0.5f), new Color(1f, 0.52f, 0.30f), 420f); // before LmJelly
+            Lit("LmJelly", new Color(0.95f, 0.45f, 0.1f), new Color(1f, 0.30f, 0.05f), 620f);
+            Lit("LmLava", new Color(0.9f, 0.25f, 0.03f), new Color(1f, 0.16f, 0.01f), 2600f);
+            Lit("LmFoam", new Color(0.86f, 0.91f, 0.94f), new Color(0.8f, 0.9f, 1f), 60f);
+            Lit("LmSteam", new Color(0.88f, 0.88f, 0.88f), new Color(1f, 0.9f, 0.8f), 40f);
+            Lit("LmWreckDark", new Color(0.12f, 0.15f, 0.11f), new Color(0.05f, 0.12f, 0.10f), 60f); // before LmWreck
+            Lit("LmWreck", new Color(0.40f, 0.45f, 0.30f), new Color(0.12f, 0.24f, 0.18f), 95f);
+            Material old = Picture("LmStone", false, 0f, Kit);
+            old.SetColor("_BaseColor", new Color(0.62f, 0.78f, 0.62f));
+            Glow(old, Resources.Load<Texture2D>(Kit + "LmStone"), new Color(0.45f, 0.85f, 0.75f), 260f); // the sea lets little light through, so what lies in it shines a little
+            byName["LmReefStone"] = Finish(old);
+            foreach (var c in new[] { new KeyValuePair<string, Color>("LmVent", new Color(0.10f, 0.085f, 0.075f)),
+                new KeyValuePair<string, Color>("LmSmoke", new Color(0.05f, 0.05f, 0.055f)), new KeyValuePair<string, Color>("LmCoach", new Color(0.34f, 0.045f, 0.045f)), new KeyValuePair<string, Color>("LmThatch", new Color(0.42f, 0.32f, 0.17f)),
+                new KeyValuePair<string, Color>("LmBalRed", new Color(0.75f, 0.05f, 0.04f)), new KeyValuePair<string, Color>("LmBalBlue", new Color(0.03f, 0.15f, 0.58f)), new KeyValuePair<string, Color>("LmBalYellow", new Color(0.92f, 0.58f, 0.04f)),
+                new KeyValuePair<string, Color>("LmBalWhite", new Color(0.86f, 0.84f, 0.79f)), new KeyValuePair<string, Color>("LmBalGreen", new Color(0.04f, 0.38f, 0.15f)) })
+                byName[c.Key] = Finish(Plain(c.Value, 0f, c.Key == "LmThatch" || c.Key == "LmSmoke" ? 0.12f : 0.35f));
+
             // Satoyama Road
             Material meadow = Picture("Grass", false, 0f, Kit);
             meadow.SetTexture("_NormalMap", Resources.Load<Texture2D>("Scenery/Grass_Normal"));
@@ -119,6 +182,16 @@ namespace HoverRacer
             byName["Bubble"] = Finish(bubble);
 
             road = Finish(Textured("Road", 0.8f));
+            // Repairs, worn driving lines, seams and markings on the road
+            byName["RoadPatch"] = Tinted(new Color(1.35f, 1.33f, 1.3f), 0.4f);
+            byName["RoadWorn"] = Tinted(new Color(0.42f, 0.42f, 0.43f), 0.68f);
+            byName["RoadRed"] = Finish(Plain(new Color(0.55f, 0.045f, 0.03f), 0f, 0.5f));
+            byName["RoadStud"] = Neon(new Color(1f, 0.80f, 0.45f), 1500f);
+            Material ads = Plain(Color.white, 0f, 0.45f);
+            ads.SetTexture("_BaseColorMap", Resources.Load<Texture2D>("City/Signs"));
+            byName["RoadAds"] = Finish(Glow(ads, Resources.Load<Texture2D>("City/Signs"), Color.white, 160f));
+            byName["RoadArrow"] = Neon(new Color(1f, 0.50f, 0.06f), 700f);
+            byName["Spark"] = Neon(new Color(1f, 0.50f, 0.14f), 22000f);
             ground = Textured("Road", 0.8f);
             ground.SetTextureScale("_BaseColorMap", new Vector2(400f, 400f));
             Finish(ground);
@@ -130,6 +203,7 @@ namespace HoverRacer
             var carLights = Resources.Load<Texture2D>("Car/Car_Emissive");
             if (carLights != null) Glow(car, carLights, Color.white, 420f);
             Finish(car);
+            flap = Plain(new Color(0.025f, 0.026f, 0.03f), 0f, 0.55f); HDMaterial.ValidateMaterial(flap); // the airbrakes: smooth satin black
             engine = Neon(new Color(0.15f, 0.75f, 1f), 1600f);
             nitro = Neon(new Color(1f, 0.16f, 0.55f), 2400f);
             ghost = Neon(new Color(0.42f, 0.2f, 1f), 160f);
@@ -138,13 +212,14 @@ namespace HoverRacer
             studio.SetFloat("_NormalScale", 0f);
             Grain(studio, 5f, 0f);
             Finish(studio);
+            studio.SetFloat("_AORemapMin", 1f);
             studio.SetFloat("_SmoothnessRemapMin", 0.9f); studio.SetFloat("_SmoothnessRemapMax", 0.9f); // even, or the mirror shows waves
-            softbox = Neon(new Color(0.95f, 0.97f, 1f), 260f);
+            softbox = Finish(Glow(Plain(Color.black, 0f, 0.3f), SoftEdges(), new Color(0.98f, 0.985f, 1f), 1900f));
             pad = Neon(new Color(1f, 0.6f, 0.08f), 700f);
 
             // Light passes through petals, leaves and coral, and goes a little way into skin
             foreach (string f in new[] { "Blossom", "Tree", "Petals", "FallingPetal" }) Soft(f, Leaf, 0.7f, 0.25f);
-            foreach (string f in new[] { "Bush", "Cedar", "Kelp", "Fish", "PaddyRice", "Meadow" }) Soft(f, Leaf, 0.5f, 0.45f);
+            foreach (string f in new[] { "LmBambooWall", "LmLeaf", "TuftBlue", "TuftYellow", "Sunflower", "Bush", "Cedar", "Kelp", "Fish", "PaddyRice", "Meadow" }) Soft(f, Leaf, 0.5f, 0.45f);
             foreach (string f in new[] { "CoralB", "CoralC", "Coral", "Reef" }) Soft(f, Skin, 1f, 0.6f);
             foreach (string f in new[] { "WorkerA", "WorkerB", "Whale" }) Soft(f, Skin, 0.5f, 1f);
         }
@@ -230,6 +305,14 @@ namespace HoverRacer
             return byName.TryGetValue("DarkMetal", out m) ? m : null;
         }
 
+        /// Paint that shines a little by itself.
+        void Lit(string name, Color paint, Color light, float nits)
+        {
+            Material m = Plain(paint, 0f, 0.4f);
+            m.SetColor("_EmissiveColor", light * nits);
+            byName[name] = Finish(m);
+        }
+
         Material Plain(Color c, float metallic, float smoothness)
         {
             var m = new Material(lit) { enableInstancing = true };
@@ -300,6 +383,32 @@ namespace HoverRacer
             if (map != null) m.SetTexture("_EmissiveColorMap", map);
             m.SetColor("_EmissiveColor", c.linear * nits);
             return m;
+        }
+
+        Material Tinted(Color c, float smoothness)
+        {
+            Material m = Textured("Road", 0.8f);
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", smoothness);
+            return Finish(m);
+        }
+
+        /// Bright in the middle and fading to nothing at the rim, like a photographer's lamp.
+        /// A lamp with a sharp rim draws a ragged outline in paint that is not perfectly flat.
+        static Texture2D SoftEdges()
+        {
+            const int n = 128;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true, true) { name = "Soft lamp", wrapMode = TextureWrapMode.Clamp };
+            var c = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float u = Mathf.Abs((x + 0.5f) / n * 2f - 1f), v = Mathf.Abs((y + 0.5f) / n * 2f - 1f);
+                    float a = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.15f, 1f, u)) * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.35f, 1f, v));
+                    c[y * n + x] = new Color(a, a, a, 1f);
+                }
+            t.SetPixels(c); t.Apply(true);
+            return t;
         }
 
         Material Neon(Color c, float nits)

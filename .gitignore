@@ -27,3 +27,7 @@ Assets/Resources/Sfx/*
 
 # Approval pictures
 Art/Approval/
+
+# Made by Art/make_tape_sounds.py, so these may be in the repository
+!Assets/Resources/Sfx/Tape*.wav*
+!Assets/Resources/Sfx/Tv*.wav*

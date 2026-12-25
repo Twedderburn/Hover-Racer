@@ -9,13 +9,16 @@ namespace HoverRacer
     {
         class Piece { public Mesh mesh; public Material[] mats; public Quaternion rot; public Vector3 scale; }
 
-        public static void Build(CityPlan plan, Mats mats, Transform root)
+        public static void Build(Track track, CityPlan plan, Mats mats, Transform root)
         {
             var kit = Resources.Load<GameObject>("City/Kit");
             if (kit == null) { Debug.LogError("Assets/Resources/City/Kit.fbx is missing, so there is no city."); return; }
 
             var pieces = new Dictionary<string, Piece>();
-            foreach (MeshFilter f in kit.GetComponentsInChildren<MeshFilter>(true))
+            var filters = new List<MeshFilter>(kit.GetComponentsInChildren<MeshFilter>(true));
+            var extra = Resources.Load<GameObject>("Scenery/LandmarksB");
+            if (extra != null) filters.AddRange(extra.GetComponentsInChildren<MeshFilter>(true));
+            foreach (MeshFilter f in filters)
             {
                 Material[] m = f.GetComponent<MeshRenderer>().sharedMaterials;
                 for (int i = 0; i < m.Length; i++) m[i] = mats.Named(m[i] != null ? m[i].name : "");
@@ -24,7 +27,10 @@ namespace HoverRacer
 
             Transform city = new GameObject("City").transform;
             city.SetParent(root, false);
-            foreach (Placement p in plan.items)
+            var items = new List<Placement>(plan.items);
+            var life = city.gameObject.AddComponent<LandmarkLife>();
+            CityLife.Plan(track, mats, city, items);
+            foreach (Placement p in items)
             {
                 Piece k;
                 if (!pieces.TryGetValue(p.piece, out k)) { Debug.LogWarning("Kit has no piece called " + p.piece); continue; }
@@ -41,7 +47,10 @@ namespace HoverRacer
                 var r = g.AddComponent<MeshRenderer>();
                 r.sharedMaterials = k.mats;
                 r.shadowCastingMode = ShadowCastingMode.Off;
+                if (p.piece == "Wheel") life.Spin(holder, Vector3.forward, 5f);
+                if (p.piece == "SkyCar") CityLife.Ride(track, life, holder);
             }
+            life.Screens(mats.Named("LmScreen"));
         }
     }
 }

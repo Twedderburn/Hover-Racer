@@ -86,7 +86,7 @@ namespace HoverRacer
         }
 
         /// The place and best lap of a player who brakes early, does not aim for the pads and lights the nitro half as often.
-        static string Middling(Track t, CraftTuning tuning, int seed, Rivals level)
+        public static string Middling(Track t, CraftTuning tuning, int seed, Rivals level)
         {
             var f = new RaceField(t, tuning, new HoverSim(t, tuning), seed, false, level);
             for (int i = 0; i < 120 * 600 && f.Player.finish == 0f; i++)
@@ -99,7 +99,7 @@ namespace HoverRacer
         }
 
         /// Twelve computer cars over a full race. "Us" is the car that starts last with the player's engine.
-        static string Race(Track t, CraftTuning tuning, int seed, Rivals level)
+        public static string Race(Track t, CraftTuning tuning, int seed, Rivals level)
         {
             var f = new RaceField(t, tuning, new HoverSim(t, tuning), seed, true, level);
             int walls = 0; float slow = 1e9f;

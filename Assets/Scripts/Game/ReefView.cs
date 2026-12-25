@@ -4,16 +4,18 @@ using UnityEngine;
 namespace HoverRacer
 {
     /// Sunken Shrine: sand, coral, kelp, old shrines and gates, rings of a sea tunnel, fish and whale sharks.
-    public class ReefView : Land
+    public partial class ReefView : Land
     {
         // Stretches with tunnel rings, in metres after the line
         static readonly Vector2[] Tunnels = { new Vector2(220f, 520f), new Vector2(1500f, 2500f), new Vector2(6790f, 7090f) };
 
         public ReefView(Track track, Mats mats, Transform parent) : base(track, mats, parent, "Reef", 420f)
         {
+            FindPlaces();
             Shape();
             Ground();
             Rings();
+            BuildPlaces();
             Gates();
             Shrines();
             Corals();
@@ -71,7 +73,7 @@ namespace HoverRacer
                 TrackFrame f = track.Sample(s);
                 int side = random.Next(2) * 2 - 1;
                 Vector3 p = f.pos + Flat(f.right) * (side * Rnd(62f, 84f));
-                if (Steep(f) || Read(near, p) < 58f) continue;
+                if (Steep(f) || Read(near, p) < 58f || Booked(p, 20f)) continue;
                 p = OnGround(p) + Vector3.down * 1.2f;
                 Put("Shrine", p, Quaternion.LookRotation(Flat(f.right) * side) * Quaternion.Euler(Rnd(-6f, 6f), Rnd(-35f, 35f), Rnd(-6f, 6f)), Vector3.one * Rnd(0.95f, 1.35f), true);
                 shrines.Add(p);
@@ -97,7 +99,7 @@ namespace HoverRacer
                     bool close = random.NextDouble() < 0.6;
                     Vector3 p = f.pos + Flat(f.right) * (side * (close ? Rnd(41f, 50f) : Rnd(50f, 95f)));
                     float size = close ? Rnd(0.45f, 0.85f) : Rnd(0.7f, 1.7f);
-                    if (Read(near, p) < 34.5f + size * 6f || ByShrine(p, 15f)) continue;
+                    if (Read(near, p) < 34.5f + size * 6f || ByShrine(p, 15f) || Booked(p, 3f) && !InSight(p, 3f)) continue;
                     p = OnGround(p) + Vector3.down * (0.7f * size);
                     if (random.NextDouble() < 0.4)
                     {
@@ -126,7 +128,7 @@ namespace HoverRacer
                     float d = near[k * nx + j], patch = Mathf.PerlinNoise(j / 9f + 2.2f, k / 9f + 6.6f);
                     if (d < 50f || d > 260f || patch < 0.54f || random.NextDouble() > 0.34) continue;
                     Vector3 p = OnGround(new Vector3(x0 + (j + Rnd(-0.4f, 0.4f)) * Cell, 0f, z0 + (k + Rnd(-0.4f, 0.4f)) * Cell)) + Vector3.down * 0.6f;
-                    if (ByShrine(p, 22f)) continue;
+                    if (ByShrine(p, 22f) || Booked(p, 11f)) continue;
                     if (d < 90f) Solid(p, 8f);
                     int key = (k / 32) * 1000 + j / 32;
                     Soup b;

@@ -1,0 +1,7 @@
+{"bodies":[
+{"id": "Show/Ryusei", "skins": "Show/Skins/", "jetX": 0.36, "jetY": -0.2, "jetZ": -2.22, "jetSize": 1, "flapX": 0.8, "flapY": 0.35, "flapZ": -1.35},
+{"id": "Show/Hayate", "skins": "Show/Skins/", "jetX": 0.36, "jetY": -0.2, "jetZ": -2.22, "jetSize": 1, "flapX": 0.75, "flapY": 0.265, "flapZ": -1.35},
+{"id": "Show/Tetsu", "skins": "Show/Skins/", "jetX": 0.13, "jetY": -0.34, "jetZ": -2.2, "jetSize": 0.8, "flapX": 0.52, "flapY": 0.29, "flapZ": -1.72},
+{"id": "Show/Tsubame", "skins": "Show/Skins/", "jetX": 0.19, "jetY": 0.04, "jetZ": -2.28, "jetSize": 1, "flapX": 0.75, "flapY": 0.25, "flapZ": -1.25},
+{"id": "Show/Kuma", "skins": "Show/Skins/", "jetX": 0.1, "jetY": -0.47, "jetZ": -2.25, "jetSize": 0.7, "flapX": 0.85, "flapY": 0.38, "flapZ": -1.2}
+]}

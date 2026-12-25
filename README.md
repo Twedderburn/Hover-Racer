@@ -1,20 +1,24 @@
 # Hover Racer
 
-An anti-gravity racing game for Windows. Twelve cars, three laps, five tracks through Japan and beyond, at up to 700 km/h.
+An anti-gravity racing game for Windows. Race eleven rivals over five tracks through Japan and beyond, at up to 700 km/h.
 
 **[Download the game](https://github.com/Twedderburn/Hover-Racer/releases/latest)**
 
-![Racing through Shibuya Crossing at night](docs/shibuya.jpg)
+![The main menu, drawn like an 80s video tape box](docs/menu.jpg)
+
+![Racing through Warehouse Nine at sunset](docs/warehouse.jpg)
 
 ## The tracks
 
-| Track | Length | What it is |
-|---|---|---|
-| Shibuya Crossing | 10.4 km | Neon city at night, with a loop, a wall ride and a long drop |
-| Sakura Forest | 10.2 km | Climbing S-bends under cherry trees and a bridge over your own road |
-| Sunken Shrine | 9.9 km | A dive to the sea floor, through glass tunnels and coral |
-| Warehouse Nine | 10.2 km | Two halls, a container port and loading bays at dusk |
-| Satoyama Road | 10.9 km | Rice terraces, farmhouses and a snowy volcano at golden hour |
+Each track has six big landmarks, so you know where you are without looking at the map.
+
+| Track | Length | What it is | Look out for |
+|---|---|---|---|
+| Shibuya Crossing | 10.4 km | Neon city at night, with a loop, a wall ride and a long drop | Red tower, Ferris wheel, suspension bridge |
+| Sakura Forest | 10.2 km | Climbing S-bends under cherry trees and a bridge over your own road | Castle, pagoda, yellow field |
+| Sunken Shrine | 9.9 km | A dive to the sea floor, through glass tunnels and coral | Sunken ship, pyramid, steam train |
+| Warehouse Nine | 10.2 km | A military base at sunset, with two halls, a container port and loading bays | Submarine, aircraft bunkers, battle tanks |
+| Satoyama Road | 10.9 km | Rice terraces, farmhouses and a snowy volcano at golden hour | Train viaduct, dam, hot-air balloons |
 
 ## What is in it
 
@@ -22,7 +26,8 @@ An anti-gravity racing game for Windows. Twelve cars, three laps, five tracks th
 - Split screen for two, and LAN races for up to eight people. Computer drivers fill the other places
 - A six-step driving lesson on the first launch
 - Three speeds: Cruise, Sport and Turbo, each with its own best laps
-- Five car bodies with 61 looks
+- Five cars in 61 paint jobs
+- Menus like an 80s video tape box, on an old television
 - Nitro, boost pads, slipstream and an airbrake on each side
 - Ray-traced reflections, which you can turn off
 - Video, graphics, controls and audio settings. Every key can be changed
@@ -34,13 +39,13 @@ An anti-gravity racing game for Windows. Twelve cars, three laps, five tracks th
 
 The file is not signed, so Windows SmartScreen may show a warning. Choose **More info**, then **Run anyway**.
 
-It needs 64-bit Windows and a graphics card with DirectX 12. Ray tracing needs an RTX-class card. On an RTX 4050 laptop at 1920 x 1080, Sakura Forest, the heaviest track, runs at 110 fps on Low and 57 fps on High.
+It needs 64-bit Windows and a graphics card with DirectX 12. Ray tracing needs an RTX-class card. On an RTX 4050 laptop at 1920 x 1080, Sakura Forest, the heaviest track, runs at 50 to 70 fps on High with ray tracing.
 
 ## Play together
 
 **Split screen:** Multiplayer > Split screen. Use one keyboard, a keyboard and a controller, or two controllers. The screen shows who presses what.
 
-**On one network:** one player picks **Host on this network**, the others pick **Join on this network**. Races show up by themselves. The first time, Windows Firewall asks whether to allow the game: allow it on private networks. Everybody needs the same version of the game.
+**On one network:** one player picks **Host on this network**, the others pick **Join on this network**. Races show up by themselves. The first time, Windows Firewall asks whether to allow the game: allow it on private networks. Everybody needs the same version of the game: 1.1 cannot join 1.0.
 
 ## Controls
 
@@ -69,7 +74,7 @@ The music and sound files are not in this repository, so a game started from sou
 
 ## How it was made
 
-Tyler Wedderburn directed the game and approved every look. Claude Code wrote the code. Car designs and scenery models started as Higgsfield images and 3D models, finished in Blender. Music, sounds and voice were made with ElevenLabs. All brands on the signs are invented.
+Tyler Wedderburn directed the game and approved every look. Claude Code wrote the code. The cars started as Tripo 3D models and the first scenery as Higgsfield images and models. Both were finished in Blender, where the landmarks were made too. Ground and wall textures come from ambientCG and Poly Haven (CC0). Music, sounds and voice were made with ElevenLabs. The menu letters are Saira (SIL Open Font License). All brands on the signs are invented.
 
 ## Licence
 

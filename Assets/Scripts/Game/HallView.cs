@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 namespace HoverRacer
 {
     /// Warehouse Nine, a lap of the whole site: the main hall, the container port, the loading bays, the stacks hall and the perimeter road.
-    public class HallView : Land
+    public partial class HallView : Land
     {
         const float Roof = 64f, Door = 45f, DoorTop = 36f, Square = 3f;
         /// A little larger than life, so they can be seen at 500 km/h.
@@ -27,29 +27,46 @@ namespace HoverRacer
 
         public HallView(Track track, Mats mats, Transform parent) : base(track, mats, parent, "Hall", 330f)
         {
+            SunYaw = YawOf(track.Sample(4300f).forward) + 24f; // low over the open part of the lap
+            Sunlight = Quaternion.Euler(SunHeight, SunYaw + 180f, 0f) * Vector3.forward;
             life = root.gameObject.AddComponent<YardLife>();
             AddHall(track.Length - 190f, 1210f, 160f, 160f);
             AddHall(6480f, 8830f, 150f, 850f);
             Shape();
             Ground();
-            foreach (Hall h in halls) Building(h);
+            foreach (Hall h in halls) { Building(h); Skin(h); }
             Cranes();
+            Places();
             Lanes();
             Inside();
             Port(1290f, 2560f);
             Bays(2560f, 5600f);
+            FenceLine(5600f, 6440f, 50f); FenceLine(8870f, track.Length - 230f, 50f);
+            for (float s = 5650f; s < track.Length - 330f; s += 260f) if (s < 6350f || s > 8950f) Convoy(s, (int)(s / 260f) % 2 * 2 - 1, 64f);
+            Landmarks(1500f, 6350f); Landmarks(8950f, track.Length - 300f);
+            Front(5620f, 6420f, 78f, 125f); Front(8890f, track.Length - 250f, 78f, 125f);
+            Front(1300f, 2560f, 118f, 150f); Front(2560f, 5600f, 82f, 135f);
             Perimeter(5600f, 6440f);
             Perimeter(8870f, track.Length - 230f);
             Crew();
-            Sheds();
+            Far();
+            ShowBase();
             Lamps();
+            Shine();
             Finish();
         }
 
         /// The floor beside the road is a loading platform, so people and pallets show above the barrier.
         protected override float Height(float road, float far, float x, float z) { return road + 2f; }
         protected override float Verge(float d) { return Mathf.Lerp(-1.2f, 0.8f, (d - 34f) / 7f); }
-        protected override string Cover(int j, int k) { return In(new Vector3(x0 + (j + 0.5f) * Cell, 0f, z0 + (k + 0.5f) * Cell), 0f) ? "HallFloor" : "Asphalt"; }
+        protected override string Cover(int j, int k) { return In(new Vector3(x0 + (j + 0.5f) * Cell, 0f, z0 + (k + 0.5f) * Cell), 0f) ? "HallFloor" : Yard(j, k); }
+        /// Tarmac by the road, slabs of concrete here and there, bare earth between the far buildings.
+        string Yard(int j, int k)
+        {
+            float d = near[k * nx + j], n = Mathf.PerlinNoise(j / 9f + 3.7f, k / 9f + 8.1f);
+            if (d > 105f + 60f * n) return "BaseEarth";
+            return d > 52f && n > 0.52f ? "BaseConcrete" : "Asphalt";
+        }
 
         // ---- Where things may stand
 
@@ -372,8 +389,13 @@ namespace HoverRacer
                     if (!Claim(front + to2 * 13f, along, 11.9f, 11.5f, false)) continue;
                     // The dock faces its own left, so it is turned to look at the road
                     Put("Dock", OnGround(front), Quaternion.LookRotation(along * side), Vector3.one, true);
-                    Vector3 mid = OnGround(front + to2 * 13f) + Vector3.up * 6f;
-                    TrackView.Box("Dock building", mid, Quaternion.LookRotation(along), new Vector3(24f, 20f, 24f), mats.Named(random.Next(5) == 0 ? "SteelTeal" : "HallWall"), root);
+                    Plot q = On(front + to2 * 13f, -to2);
+                    float high = 14f + 4f * random.Next(3);
+                    Block(q, -12f, 12f, -4f, 13f, -12f, 12f, "BaseConcrete", "BaseConcrete");
+                    Block(q, -12.2f, 12.2f, 13f, high + 1f, -12.2f, 12.2f, Rib(), "BaseConcrete");
+                    if (high > 17f) for (int i = -1; i <= 1; i++) Part(q.P(i * 7.6f, 13.6f, 12.2f), q.z, 7f, 2.4f, 6);
+                    foreach (float x in new[] { -1f, 1f }) Part(q.P(x * 12f, 5f, 0f), q.x * x, 6f, 6f, Numbers[random.Next(3)]);
+                    RoofGear(q, 12f, 12f, high + 1f);
                     for (int i = -1; i <= 1; i++)
                     {
                         Vector3 bay = front - to2 * 10.5f + along * (8f * i);
@@ -409,23 +431,6 @@ namespace HoverRacer
             for (float s = from + 15f; s < to; s += 55f, side = -side)
                 for (float extra = 0f; extra < 13f; extra += 4f)
                     if (Place("Flood", Beside(s, side * (x + extra)), Flat(track.Sample(s).forward), 0.6f, 0.6f, false) != null) break;
-        }
-
-        /// The rest of the site, further out: long sheds with a band of lit windows.
-        void Sheds()
-        {
-            for (int i = 0; i < 260; i++)
-            {
-                Vector3 p = new Vector3(x0 + Rnd(40f, (nx - 6) * Cell), 0f, z0 + Rnd(40f, (nz - 6) * Cell));
-                Vector3 along = random.Next(2) == 0 ? Vector3.forward : Vector3.right;
-                float l = Rnd(30f, 85f), w = Rnd(16f, 34f), h = Rnd(14f, 34f);
-                if (Read(near, p) < 130f + w || !Claim(p, along, l + 4f, w + 4f, false, 128f)) continue;
-                Quaternion turn = Quaternion.LookRotation(along);
-                float y = OnGround(p).y; p.y = y + h * 0.5f - 2f;
-                TrackView.Box("Shed", p, turn, new Vector3(w * 2f, h + 4f, l * 2f), mats.Named(random.Next(3) == 0 ? "SteelTeal" : "HallWall"), root);
-                TrackView.Box("Shed windows", new Vector3(p.x, y + h * 0.72f, p.z), turn, new Vector3(w * 2f + 0.4f, 1.1f, l * 2f - 10f), mats.Named("Window"), root);
-                TrackView.Box("Shed windows", new Vector3(p.x, y + h * 0.72f, p.z), turn, new Vector3(w * 2f - 10f, 1.1f, l * 2f + 0.4f), mats.Named("Window"), root);
-            }
         }
 
         // ---- The buildings and the light
@@ -476,7 +481,7 @@ namespace HoverRacer
                         if (Read(near, a) < 36f || Read(near, b) < 36f) continue;
                         bool inside = In(a, 0f);
                         if (!inside && Mathf.Abs(x) > 40f && (int)(s / 6f) % 2 == 0) continue;
-                        (inside ? yellow : white).Quad(a - r + up, a + r + up, b + r + up, b - r + up, Vector3.up);
+                        (inside ? yellow : white).Quad(a - r + up, b - r + up, b + r + up, a + r + up, Vector3.up);
                     }
                 if (yellow.v.Count > 0) Show("Lines", yellow.Make("Lines"), mats.Named("CraneYellow"), false);
                 if (white.v.Count > 0) Show("Lines", white.Make("Lines"), mats.Named("LineWhite"), false);
