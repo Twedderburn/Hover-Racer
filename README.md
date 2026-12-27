@@ -1,6 +1,6 @@
 # Hover Racer
 
-An anti-gravity racing game for Windows. Race eleven rivals over five tracks through Japan and beyond, at up to 700 km/h.
+An anti-gravity racing game for Windows. Race eleven rivals over five tracks through Japan, at up to 700 km/h.
 
 **[Download the game](https://github.com/Twedderburn/Hover-Racer/releases/latest)**
 
@@ -23,12 +23,15 @@ Each track has six big landmarks, so you know where you are without looking at t
 ## What is in it
 
 - Race against 11 rivals on four levels, from Easy to Expert, or run a time trial against your own ghost
+- Training: drive any track with no clock and no lap limit, alone or with up to 11 computer cars
+- Drifting: hold an airbrake, then steer into the drift for a tight turn or away from it for a wide one
+- Drift boost: the longer you drift, up to 3 seconds, the harder the car shoots off when you let go. The trails go from green to red as it fills
 - Split screen for two, and LAN races for up to eight people. Computer drivers fill the other places
 - A six-step driving lesson on the first launch
 - Three speeds: Cruise, Sport and Turbo, each with its own best laps
-- Five cars in 61 paint jobs
+- Five cars that drive differently, in 61 paint jobs
 - Menus like an 80s video tape box, on an old television
-- Nitro, boost pads, slipstream and an airbrake on each side
+- Nitro, boost pads and slipstream
 - Ray-traced reflections, which you can turn off
 - Video, graphics, controls and audio settings. Every key can be changed
 
@@ -45,7 +48,7 @@ It needs 64-bit Windows and a graphics card with DirectX 12. Ray tracing needs a
 
 **Split screen:** Multiplayer > Split screen. Use one keyboard, a keyboard and a controller, or two controllers. The screen shows who presses what.
 
-**On one network:** one player picks **Host on this network**, the others pick **Join on this network**. Races show up by themselves. The first time, Windows Firewall asks whether to allow the game: allow it on private networks. Everybody needs the same version of the game: 1.1 cannot join 1.0.
+**On one network:** one player picks **Host on this network**, the others pick **Join on this network**. Races show up by themselves. The first time, Windows Firewall asks whether to allow the game: allow it on private networks. Everybody needs the same version of the game: 1.2 cannot join 1.1.
 
 ## Controls
 
@@ -53,15 +56,17 @@ It needs 64-bit Windows and a graphics card with DirectX 12. Ray tracing needs a
 |---|---|---|
 | Thrust | W or Up | A |
 | Steer | A and D | Left stick |
-| Airbrakes | Left and Right | LT and RT |
-| Brake | S or Down | LT and RT together |
-| Nitro | Left Shift or Space | RB or B |
+| Drift (airbrakes) | Left and Right | LT and RT |
+| Brake | S or Down | B |
+| Nitro | Left Shift or Space | RB |
 | Restart | R | View |
 | Pause | Esc | Menu |
 
-Change them under **Settings > Controls**. The controller layout has not been tested on a real controller yet.
+Change them under **Settings > Controls**.
 
 ## Open the project
+
+The source here is version 1.1. The download is newer.
 
 Unity 6000.3.28f1 with HDRP, on Windows with DirectX 12. Open the folder and press Play in `Assets/Scenes`. If Unity asks to switch to HDRP with ray tracing, choose **Set up**, then **Restart now**. The first import is slow.
 
