@@ -22,10 +22,12 @@ Each track has six big landmarks, so you know where you are without looking at t
 
 ## What is in it
 
-- Race against 11 rivals on four levels, from Easy to Expert, or run a time trial against your own ghost
+- Race against 11 rivals on five levels, from Easy to Expert, or run a time trial against your own ghost
 - Training: drive any track with no clock and no lap limit, alone or with up to 11 computer cars
+- Steering that gets round every corner by itself. Drifting is optional, and about a tenth faster
 - Drifting: hold an airbrake, then steer into the drift for a tight turn or away from it for a wide one
-- Drift boost: the longer you drift, up to 3 seconds, the harder the car shoots off when you let go. The trails go from green to red as it fills
+- Drift boost in three stages: let go just as a stage lights up for a stronger boost, or swap sides quickly to keep the charge
+- Driving aids: steering assist, a racing line on the road, automatic thrust and a choice of stick response
 - Split screen for two, and LAN races for up to eight people. Computer drivers fill the other places
 - A six-step driving lesson on the first launch
 - Three speeds: Cruise, Sport and Turbo, each with its own best laps
@@ -48,7 +50,7 @@ It needs 64-bit Windows and a graphics card with DirectX 12. Ray tracing needs a
 
 **Split screen:** Multiplayer > Split screen. Use one keyboard, a keyboard and a controller, or two controllers. The screen shows who presses what.
 
-**On one network:** one player picks **Host on this network**, the others pick **Join on this network**. Races show up by themselves. The first time, Windows Firewall asks whether to allow the game: allow it on private networks. Everybody needs the same version of the game: 1.2 cannot join 1.1.
+**On one network:** one player picks **Host on this network**, the others pick **Join on this network**. Races show up by themselves. The first time, Windows Firewall asks whether to allow the game: allow it on private networks. Everybody needs the same version of the game: 1.3 cannot join 1.2.
 
 ## Controls
 
